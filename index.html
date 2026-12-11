@@ -159,12 +159,8 @@ body.kb nav.tabs,body.kb #restbar{display:none!important}
 .chip.day{height:52px;line-height:1.15;font-size:14px}
 .dot.miss{background:var(--warn-soft);color:var(--warn)}
 .sess-dur{width:64px;height:28px;font-size:16px;text-align:left;padding:0 6px}
-/* Mise en page "app" : la page ne défile plus, seul le contenu défile → le menu du bas ne peut plus bouger */
-html,body{height:100%;overflow:hidden}
-body{position:fixed;top:0;left:0;right:0;bottom:auto;height:100vh;height:var(--app-h,100lvh);display:flex;flex-direction:column}
-main#app{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;max-width:none;width:100%;margin:0;padding:calc(env(safe-area-inset-top) + 16px) max(16px,calc((100% - 568px)/2)) 120px}
-nav.tabs{position:relative;bottom:auto;left:auto;right:auto;flex:none}
-.sess-top{top:calc(-16px - env(safe-area-inset-top))}
+/* Le document fait toujours au moins la hauteur de l'écran : iOS ne décale plus le menu sur les pages courtes */
+main{min-height:100vh}
 </style>
 </head>
 <body>
@@ -177,7 +173,7 @@ nav.tabs{position:relative;bottom:auto;left:auto;right:auto;flex:none}
 'use strict';
 /* ================= Constantes & utilitaires ================= */
 const KEY='muscu.v1';
-const APP_VERSION='7 · 11 déc.';
+const APP_VERSION='8 · 11 déc.';
 const DAYS=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
 const DAYS_LONG=['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
 const SET_TYPES={travail:'Travail',echauffement:'Échauffement',backoff:'Back-off',drop:'Drop set',autre:'Autre'};
@@ -213,10 +209,7 @@ down:'<path d="m6 9 6 6 6-6"/>',
 };
 const I=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[n]||''}</svg>`;
 const $=s=>document.querySelector(s);
-// iOS (app sur l'écran d'accueil) annonce parfois une hauteur d'écran trop courte : on prend la vraie hauteur de l'écran
-function fixHeight(){const st=navigator.standalone||matchMedia('(display-mode: standalone)').matches;const portrait=innerHeight>innerWidth;let h=innerHeight;if(st&&portrait&&screen.height>h)h=screen.height;document.documentElement.style.setProperty('--app-h',h+'px');}
-fixHeight();addEventListener('resize',fixHeight);addEventListener('orientationchange',()=>setTimeout(fixHeight,300));
-const toTop=()=>{const a=document.getElementById('app');if(a)a.scrollTop=0;};
+const toTop=()=>window.scrollTo(0,0);
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-3);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const parseNum=v=>{if(v==null)return null;const s=String(v).trim().replace(',','.');if(s==='')return null;const n=parseFloat(s);return isNaN(n)?null:n;};
@@ -1005,7 +998,7 @@ document.addEventListener('change',ev=>{
 document.addEventListener('focusin',ev=>{const el=ev.target;if(el.tagName==='INPUT'&&el.classList.contains('cell'))setTimeout(()=>{try{el.select();}catch(e){}},0);});
 const isField=el=>el&&el.matches&&el.matches('input:not([type=file]),select,textarea');
 document.addEventListener('focusin',ev=>{if(isField(ev.target))document.body.classList.add('kb');});
-document.addEventListener('focusout',()=>{setTimeout(()=>{if(!isField(document.activeElement)){document.body.classList.remove('kb');}},80);});
+document.addEventListener('focusout',()=>{setTimeout(()=>{if(!isField(document.activeElement)){document.body.classList.remove('kb');window.scrollTo(window.scrollX,window.scrollY);}},80);});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick();});
 
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
