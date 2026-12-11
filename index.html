@@ -177,6 +177,7 @@ nav.tabs{position:relative;bottom:auto;left:auto;right:auto;flex:none}
 'use strict';
 /* ================= Constantes & utilitaires ================= */
 const KEY='muscu.v1';
+const APP_VERSION='6 · 11 déc.';
 const DAYS=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
 const DAYS_LONG=['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
 const SET_TYPES={travail:'Travail',echauffement:'Échauffement',backoff:'Back-off',drop:'Drop set',autre:'Autre'};
@@ -743,7 +744,7 @@ function viewData(){
   <div class="item" data-a="exportCsv"><div class="ico" style="background:#30b0c7">${I('grid')}</div><span class="grow t">Exporter les séries (CSV)</span>${I('chev','chev')}</div>
   <label class="item"><div class="ico" style="background:#5e5ce6">${I('repeat')}</div><span class="grow t">Importer un JSON</span>${I('chev','chev')}<input type="file" accept="application/json,.json" data-bind="import" style="display:none"></label></div>
   <div class="muted fs12" style="margin:0 4px">Les données restent sur cet appareil. Exporte régulièrement pour les garder en sécurité.</div>
-  <div class="section-h">Zone sensible</div><div class="group"><div class="item" data-a="reset"><span class="t" style="color:var(--bad)">Réinitialiser toutes les données</span></div></div>`;
+  <div class="section-h">Zone sensible</div><div class="group"><div class="item" data-a="reset"><span class="t" style="color:var(--bad)">Réinitialiser toutes les données</span></div></div><div class="muted fs12" style="text-align:center;margin-top:16px">Version ${APP_VERSION}</div>`;
 }
 
 /* ---------- Modale ---------- */
@@ -1004,7 +1005,11 @@ document.addEventListener('focusin',ev=>{if(isField(ev.target))document.body.cla
 document.addEventListener('focusout',()=>{setTimeout(()=>{if(!isField(document.activeElement)){document.body.classList.remove('kb');}},80);});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick();});
 
-if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
+  const hadCtrl=!!navigator.serviceWorker.controller;let reloaded=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!hadCtrl||reloaded)return;reloaded=true;location.reload();});
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{});});}).catch(()=>{});
+}
 render();
 </script>
 </body>

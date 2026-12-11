@@ -1,15 +1,16 @@
-const C='muscu-v5';
+const C='muscu-v6';
 const FILES=['./','./index.html','./manifest.webmanifest','./icon.svg'];
-self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(FILES)));self.skipWaiting();});
+self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>Promise.all(FILES.map(f=>fetch(f,{cache:'reload'}).then(r=>c.put(f,r)))))) ;self.skipWaiting();});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
-// Réseau d'abord avec délai court (3 s), puis cache : mises à jour visibles, fonctionne hors ligne à la salle
+// Réseau d'abord sans cache HTTP (délai 3 s), puis copie locale : mises à jour immédiates, et l'app marche hors ligne
 self.addEventListener('fetch',e=>{
-  if(e.request.method!=='GET')return;
+  const req=e.request;
+  if(req.method!=='GET'||new URL(req.url).origin!==location.origin)return;
   e.respondWith(new Promise(resolve=>{
-    let done=false;
-    const fromCache=()=>caches.match(e.request).then(r=>r||caches.match('./index.html'));
-    const t=setTimeout(()=>{fromCache().then(r=>{if(r&&!done){done=true;resolve(r);}});},3000);
-    fetch(e.request).then(r=>{clearTimeout(t);if(r.ok){const cp=r.clone();caches.open(C).then(c=>c.put(e.request,cp));}if(!done){done=true;resolve(r);}})
-      .catch(()=>{clearTimeout(t);fromCache().then(r=>{if(!done){done=true;resolve(r||Response.error());}});});
+    let done=false;const finish=r=>{if(!done&&r){done=true;resolve(r);}};
+    const fromCache=()=>caches.match(req,{ignoreSearch:true}).then(r=>r||caches.match('./index.html'));
+    const t=setTimeout(()=>fromCache().then(finish),3000);
+    fetch(req.url,{cache:'no-cache'}).then(r=>{clearTimeout(t);if(r.ok){const cp=r.clone();caches.open(C).then(c=>c.put(req,cp));}finish(r);})
+      .catch(()=>{clearTimeout(t);fromCache().then(r=>finish(r||Response.error()));});
   }));
 });
