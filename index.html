@@ -161,7 +161,7 @@ body.kb nav.tabs,body.kb #restbar{display:none!important}
 .sess-dur{width:64px;height:28px;font-size:16px;text-align:left;padding:0 6px}
 /* Mise en page "app" : la page ne défile plus, seul le contenu défile → le menu du bas ne peut plus bouger */
 html,body{height:100%;overflow:hidden}
-body{position:fixed;inset:0;display:flex;flex-direction:column}
+body{position:fixed;top:0;left:0;right:0;bottom:auto;height:100vh;height:var(--app-h,100lvh);display:flex;flex-direction:column}
 main#app{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;max-width:none;width:100%;margin:0;padding:calc(env(safe-area-inset-top) + 16px) max(16px,calc((100% - 568px)/2)) 120px}
 nav.tabs{position:relative;bottom:auto;left:auto;right:auto;flex:none}
 .sess-top{top:calc(-16px - env(safe-area-inset-top))}
@@ -177,7 +177,7 @@ nav.tabs{position:relative;bottom:auto;left:auto;right:auto;flex:none}
 'use strict';
 /* ================= Constantes & utilitaires ================= */
 const KEY='muscu.v1';
-const APP_VERSION='6 · 11 déc.';
+const APP_VERSION='7 · 11 déc.';
 const DAYS=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
 const DAYS_LONG=['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
 const SET_TYPES={travail:'Travail',echauffement:'Échauffement',backoff:'Back-off',drop:'Drop set',autre:'Autre'};
@@ -213,6 +213,9 @@ down:'<path d="m6 9 6 6 6-6"/>',
 };
 const I=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[n]||''}</svg>`;
 const $=s=>document.querySelector(s);
+// iOS (app sur l'écran d'accueil) annonce parfois une hauteur d'écran trop courte : on prend la vraie hauteur de l'écran
+function fixHeight(){const st=navigator.standalone||matchMedia('(display-mode: standalone)').matches;const portrait=innerHeight>innerWidth;let h=innerHeight;if(st&&portrait&&screen.height>h)h=screen.height;document.documentElement.style.setProperty('--app-h',h+'px');}
+fixHeight();addEventListener('resize',fixHeight);addEventListener('orientationchange',()=>setTimeout(fixHeight,300));
 const toTop=()=>{const a=document.getElementById('app');if(a)a.scrollTop=0;};
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-3);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
