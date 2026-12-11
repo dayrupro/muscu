@@ -157,6 +157,8 @@ body.kb nav.tabs,body.kb #restbar{display:none!important}
 .banner{background:var(--warn-soft);border-radius:16px;padding:14px 16px;margin-bottom:12px}.banner .t{font-weight:700}
 .dayb{cursor:pointer}
 .chip.day{height:52px;line-height:1.15;font-size:14px}
+.dot.miss{background:var(--warn-soft);color:var(--warn)}
+.sess-dur{width:64px;height:28px;font-size:16px;text-align:left;padding:0 6px}
 </style>
 </head>
 <body>
@@ -319,8 +321,8 @@ function loadLabel(x,v){if(v==null)return '—';return x.bodyweight?(v>0?`+${fmt
 function loadShort(x,v){return x.bodyweight?(v>0?`+${fmtN(v)}`:'PDC'):fmtN(v);}
 function repsLabel(x,t){return (x.unilateral&&t.repsL!=null)?`${t.repsL}/${t.repsR}`:`${t.reps}`;}
 function setShort(x,t){return `${loadShort(x,t.load)}×${repsLabel(x,t)}${t.rir!=null?' @'+rirL(t.rir):''}`;}
-function lastPerf(exId,excludeId){
-  for(const s of sortedSessions()){if(s.id===excludeId)continue;
+function lastPerf(exId,excludeId,before){
+  for(const s of sortedSessions()){if(s.id===excludeId||(before&&s.date>before))continue;
     for(const e of s.exercises){if(e.exId===exId){const sets=e.sets.filter(counted);if(sets.length)return {session:s,sets,all:e.sets};}}}
   return null;
 }
@@ -413,6 +415,7 @@ function shiftFrom(wd,idx){
   setWeek(wd,plan);
 }
 
+const durText=s=>s.end&&s.start?fmtDur(s.end-s.start):(s.durationMin?`${s.durationMin} min`:'—');
 /* ================= Rendu ================= */
 const TABS=[['home','home','Accueil'],['session','dumbbell','Séance'],['history','clock','Historique'],['progress','chart','Progrès'],['plus','grid','Plus']];
 function render(){
@@ -431,9 +434,9 @@ function viewHome(){
   const wd=weekData(today),done=doneTids(wd);
   let h=`<div class="eyebrow">${cap(today.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}))}</div><div class="lt">Aujourd'hui</div>`;
   const ms=s?[]:missedOf(wd,done);
-  if(ms.length){const m=ms[0];h+=`<div class="banner"><div class="t">${esc(tpl(m.tid).name)} n'a pas été faite</div><div class="muted fs13" style="margin:3px 0 12px">Prévue ${DAYS_LONG[parseISO(m.date).getDay()].toLowerCase()}. « Décaler » la place au plus tôt aujourd'hui et repousse les séances suivantes d'un jour, sans dépasser ${DAYS_LONG[state.settings.lastDay??6].toLowerCase()} si possible.</div><div class="row gap"><button class="btn sm" data-a="shiftMissed" data-v="${m.date}" data-id="${m.tid}">Décaler la semaine</button><button class="btn plain sm" data-a="dismissMissed" data-id="${m.tid}">Ignorer</button></div></div>`;}
+  if(ms.length){const m=ms[0];h+=`<div class="banner"><div class="t">${esc(tpl(m.tid).name)} n'a pas été faite</div><div class="muted fs13" style="margin:3px 0 12px">Prévue ${DAYS_LONG[parseISO(m.date).getDay()].toLowerCase()}. « Décaler » la place au plus tôt aujourd'hui et repousse les séances suivantes d'un jour, sans dépasser ${DAYS_LONG[state.settings.lastDay??6].toLowerCase()} si possible.</div><div class="row gap wrap"><button class="btn sm" data-a="shiftMissed" data-v="${m.date}" data-id="${m.tid}">Décaler la semaine</button><button class="btn secondary sm" data-a="start" data-id="${m.tid}" data-v="${m.date}">Je l'ai faite</button><button class="btn plain sm" data-a="dismissMissed" data-id="${m.tid}">Ignorer</button></div></div>`;}
   if(s){
-    h+=`<div class="hero"><div class="hero-k">Séance en cours</div><div class="hero-t">${esc(s.name)}</div><div class="hero-m"><span>⏱ <b class="elapsed">0:00</b></span><span>${sessSets(s)} séries</span></div><button class="btn" data-a="tab" data-v="session">Reprendre</button></div>`;
+    h+=`<div class="hero"><div class="hero-k">${s.backfill?'Saisie en cours · '+fmtDateShort(s.date):'Séance en cours'}</div><div class="hero-t">${esc(s.name)}</div><div class="hero-m">${s.backfill?'':'<span>⏱ <b class="elapsed">0:00</b></span>'}<span>${sessSets(s)} séries</span></div><button class="btn" data-a="tab" data-v="session">Reprendre</button></div>`;
   }else{
     const te=wd.plan.find(p=>p.date===tdy&&!done.has(p.tid));const t=te&&tpl(te.tid);
     if(t)h+=`<div class="hero"><div class="hero-k">Au programme</div><div class="hero-t">${esc(t.name)}</div><div class="hero-m"><span>${t.exercises.length} exercices</span><span>${t.exercises.reduce((a,p)=>a+p.sets,0)} séries</span><span>~45–50 min</span></div><button class="btn" data-a="start" data-id="${t.id}">Commencer la séance</button></div>`;
@@ -446,12 +449,12 @@ function viewHome(){
   let days='',doneW=0;
   for(let i=0;i<7;i++){const d=addDays(wd.ws,i),iso=localISO(d);const ent=wd.plan.find(p=>p.date===iso);
     const actual=state.sessions.some(x=>x.date===iso&&hasWork(x));if(actual)doneW++;
-    const cls=actual?'done':(ent&&!done.has(ent.tid)?'plan':'');
+    const cls=actual?'done':(ent&&!done.has(ent.tid)?(iso<tdy?'miss':'plan'):'');
     days+=`<div class="dayb" data-a="dayMenu" data-v="${iso}"><div class="wd">${DAYS[d.getDay()].charAt(0)}</div><div class="dot ${cls} ${iso===tdy?'today':''}">${actual?I('check'):d.getDate()}</div><div class="wl">${ent?esc(tshort(tpl(ent.tid))):''}</div></div>`;}
   const wsets=sessionsInRange(wd.ws,addDays(wd.ws,7));
   const vol=wsets.reduce((a,x)=>a+sessTonnage(x),0),nset=wsets.reduce((a,x)=>a+sessSets(x),0);
   const r4=regularity(4),bw=latestBW();
-  h+=`<div class="section-h">Cette semaine${wd.custom?'<button data-a="resetWeek">Planning habituel</button>':`<span class="pill ${doneW>=plannedPerWeek()?'ok':'acc'}">${doneW}/${plannedPerWeek()} séances</span>`}</div><div class="card"><div class="wk">${days}</div><div class="muted fs12" style="text-align:center;margin-top:8px">${wd.custom?'Semaine modifiée · ':''}Touche un jour pour décaler ou déplacer une séance</div></div>`;
+  h+=`<div class="section-h">Cette semaine${wd.custom?'<button data-a="resetWeek">Planning habituel</button>':`<span class="pill ${doneW>=plannedPerWeek()?'ok':'acc'}">${doneW}/${plannedPerWeek()} séances</span>`}</div><div class="card"><div class="wk">${days}</div><div class="muted fs12" style="text-align:center;margin-top:8px">${wd.custom?'Semaine modifiée · ':''}Touche un jour pour décaler, déplacer ou saisir une séance</div></div>`+weekList(wd,done);
   h+=`<div class="tiles"><div class="tile"><div class="k">${I('weight')}Volume semaine</div><div class="v">${vol?fmtK(vol):'—'}</div></div>
   <div class="tile"><div class="k">${I('flame')}Séries semaine</div><div class="v">${nset}</div></div>
   <div class="tile"><div class="k">${I('calendar')}Régularité 4 sem.</div><div class="v">${r4&&r4.weeks?`${r4.done}<small>/${r4.planned}</small>`:'—'}</div></div>
@@ -462,6 +465,8 @@ function viewHome(){
   return h;
 }
 
+function weekStatus(wd,done,p){const tdy=localISO();return done.has(p.tid)?['ok','Faite ✓']:p.date<tdy?(wd.dismissed.includes(p.tid)?['','Ignorée']:['warn','Non faite']):p.date===tdy?['acc',"Aujourd'hui"]:['','À venir'];}
+function weekList(wd,done){if(!wd.plan.length)return '';return `<div class="group icons">${wd.plan.map(p=>{const t=tpl(p.tid),st=weekStatus(wd,done,p);return `<div class="item" data-a="dayMenu" data-v="${p.date}"><div class="ico" style="background:${tplColor(t)}">${I('dumbbell')}</div><div class="grow"><div class="t">${esc(t.name)}</div><div class="s">${cap(fmtDateLong(p.date))}</div></div><span class="pill ${st[0]}">${st[1]}</span></div>`;}).join('')}</div>`;}
 /* ---------- Séance ---------- */
 function viewStart(){
   const wd=weekData(new Date()),done=doneTids(wd),tdy=localISO();
@@ -478,8 +483,8 @@ function viewStart(){
 }
 function viewSession(){
   const s=cur();if(!s)return viewStart();
-  let h=`<div class="sess-top"><div class="grow"><div class="eyebrow">${fmtDateShort(s.date)}</div><div class="sess-title">${esc(s.name)}</div></div><button class="btn success sm" data-a="finish">Terminer</button></div>
-  <div class="stats3"><div><span>Durée</span><b class="elapsed acc">0:00</b></div><div><span>Volume</span><b>${fmtK(sessTonnage(s))}</b></div><div><span>Séries</span><b>${sessSets(s)}</b></div></div>`;
+  let h=`<div class="sess-top"><div class="grow"><div class="eyebrow">${s.backfill?'Saisie après coup · ':''}${fmtDateShort(s.date)}</div><div class="sess-title">${esc(s.name)}</div></div><button class="btn success sm" data-a="finish">Terminer</button></div>
+  <div class="stats3"><div><span>Durée${s.backfill?' (min)':''}</span>${s.backfill?`<input class="cell sess-dur" inputmode="numeric" placeholder="—" value="${s.durationMin??''}" data-bind="durMin">`:'<b class="elapsed acc">0:00</b>'}</div><div><span>Volume</span><b>${fmtK(sessTonnage(s))}</b></div><div><span>Séries</span><b>${sessSets(s)}</b></div></div>`;
   s.exercises.forEach((e,i)=>h+=exBlock(s,e,i));
   h+=`<button class="btn secondary full" data-a="addEx">${I('plus')} Ajouter un exercice</button>
   <div class="section-h">Notes de séance</div><textarea class="field" data-bind="curNotes" placeholder="Sensations, matériel, contexte…">${esc(s.notes||'')}</textarea>
@@ -501,7 +506,7 @@ function exBlock(s,e,i){
   if(p.notes)h+=`<div class="exnote">${I('note')}<span>${esc(p.notes)}</span></div>`;
   if(x.setup)h+=`<div class="exnote">${I('gear')}<span>${esc(x.setup)}</span></div>`;
   if(e.status==='non réalisé')return h+`<div class="hint">Motif : ${esc(e.skipReason||'non précisé')}</div><button class="addset" data-a="unskip" data-i="${i}">Annuler « non réalisé »</button></div>`;
-  const lp=lastPerf(e.exId,s.id);
+  const lp=lastPerf(e.exId,s.id,s.date);
   const sg=suggest(p,x,lp);
   if(!e.sets.length){
     if(sg)h+=`<div class="hint">${I('spark')}<span>${esc(sg.text)}</span></div>`;
@@ -547,7 +552,7 @@ function renderRest(){
 }
 function tick(){
   const s=cur();if(!s)return;
-  document.querySelectorAll('.elapsed').forEach(el=>el.textContent=fmtDur(Date.now()-s.start));
+  if(s.start)document.querySelectorAll('.elapsed').forEach(el=>el.textContent=fmtDur(Date.now()-s.start));
   if(!s.restUntil)return;
   const rem=s.restUntil-Date.now();const t=$('#rest-t');if(!t)return;
   if(rem>0){t.textContent=fmtDur(rem+999);$('#rest-p').style.width=(100-rem/(s.restDur*1000)*100)+'%';$('#restbar').classList.remove('done');$('#rest-l').textContent='Repos';}
@@ -566,12 +571,14 @@ function histCard(s){
     const best=e.sets.filter(counted).reduce((a,t)=>(!a||(t.load||0)>(a.load||0)||((t.load||0)===(a.load||0)&&t.reps>a.reps))?t:a,null);
     return `<div class="row between gap"><span>${n} × ${esc(x.name)}</span><span class="muted fs13">${esc(setShort(x,best))}</span></div>`;}).join('');
   return `<div class="card" data-a="openHist" data-id="${s.id}" style="cursor:pointer"><div class="row between gap"><div class="grow"><div class="b" style="font-size:18px">${esc(s.name)}</div><div class="muted fs13">${fmtDateLong(s.date)}</div></div>${s.status==='en cours'?'<span class="pill ok">En cours</span>':''}${s.dateUncertain?'<span class="pill warn">Date à confirmer</span>':''}</div>
-  <div class="hstats"><div><span>Durée</span><b>${s.end&&s.start?fmtDur(s.end-s.start):'—'}</b></div><div><span>Volume</span><b>${fmtK(sessTonnage(s))}</b></div><div><span>Séries</span><b>${sessSets(s)}</b></div></div><div class="hex">${ex}</div></div>`;
+  <div class="hstats"><div><span>Durée</span><b>${durText(s)}</b></div><div><span>Volume</span><b>${fmtK(sessTonnage(s))}</b></div><div><span>Séries</span><b>${sessSets(s)}</b></div></div><div class="hex">${ex}</div></div>`;
 }
 function viewHistory(){
   if(ui.histId){const s=state.sessions.find(x=>x.id===ui.histId);if(s)return viewHistDetail(s);ui.histId=null;}
   const ss=sortedSessions();
-  let h=`<div class="lt">Historique</div>`;
+  let h=`<div class="lt">Historique</div><button class="btn secondary full" data-a="bfPick">${I('plus')}Ajouter une séance passée</button>`;
+  const wd=weekData(new Date()),done=doneTids(wd),ms=missedOf(wd,done);
+  if(ms.length)h+=`<div class="section-h">Non faites cette semaine</div><div class="group icons">${ms.map(p=>{const t=tpl(p.tid);return `<div class="item" data-a="dayMenu" data-v="${p.date}"><div class="ico" style="background:var(--warn)">${I('x')}</div><div class="grow"><div class="t">${esc(t.name)}</div><div class="s">Prévue ${fmtDateLong(p.date).toLowerCase()}</div></div><button class="btn secondary sm" data-a="start" data-id="${t.id}" data-v="${p.date}">Saisir</button></div>`;}).join('')}</div>`;
   if(!ss.length)return h+`<div class="card empty">Aucune séance pour l'instant.</div>`;
   let m='';
   for(const s of ss){const mm=cap(parseISO(s.date).toLocaleDateString('fr-FR',{month:'long',year:'numeric'}));if(mm!==m){m=mm;const n=ss.filter(x=>x.date.slice(0,7)===s.date.slice(0,7)).length;h+=`<div class="section-h">${mm}<span style="text-transform:none;letter-spacing:0">${n} séance${n>1?'s':''}</span></div>`;}h+=histCard(s);}
@@ -579,7 +586,7 @@ function viewHistory(){
 }
 function viewHistDetail(s){
   let h=`<button class="back" data-a="closeHist">${I('back')}Historique</button><div class="lt" style="margin-bottom:8px">${esc(s.name)}</div>
-  <div class="stats3"><div><span>Durée</span><b>${s.end&&s.start?fmtDur(s.end-s.start):'—'}</b></div><div><span>Volume</span><b>${fmtK(sessTonnage(s))}</b></div><div><span>Séries</span><b>${sessSets(s)}</b></div></div>
+  <div class="stats3"><div><span>Durée</span><b>${durText(s)}</b></div><div><span>Volume</span><b>${fmtK(sessTonnage(s))}</b></div><div><span>Séries</span><b>${sessSets(s)}</b></div></div>
   <div class="group"><div class="item" style="cursor:default"><div class="ico" style="background:#ff9f0a">${I('calendar')}</div><span class="grow t">Date${s.dateUncertain?' <span class="pill warn">à confirmer</span>':''}</span><input type="date" class="field" style="width:auto;padding:6px 10px" value="${s.date}" data-bind="sessDate" data-id="${s.id}"></div></div>`;
   s.exercises.forEach((e,i)=>{const x=exo(e.exId);const marks=setMarks(e.sets.map(t=>t.type));
     h+=`<div class="card"><div class="exb-head">${avatar(x)}<div class="grow"><div class="exb-name">${esc(x.name)}</div><div class="exb-sub">Prévu ${e.plan.sets} × ${rng(e.plan.repMin,e.plan.repMax)} · RIR ${rng(e.plan.rirMin,e.plan.rirMax)} ${e.status==='non réalisé'?'<span class="pill warn">Non réalisé</span>':(!e.sets.length?'<span class="pill">Non commencé</span>':'')}</div></div></div>`;
@@ -776,13 +783,20 @@ function renderModal(){
       h+=`<div class="section-h" style="margin-top:4px">Prévu</div><div class="group icons"><div class="item" style="cursor:default"><div class="ico" style="background:${tplColor(t)}">${I('dumbbell')}</div><div class="grow"><div class="t">${esc(t.name)}</div><div class="s">${done.has(t.id)?'Déjà faite cette semaine':t.exercises.length+' exercices'}</div></div></div>
       ${!cur()&&!done.has(t.id)?it('startFrom','dumbbell','#3d8bff','Commencer maintenant',`data-id="${t.id}"`):''}
       ${!done.has(t.id)?it('shiftDay','chev','#ff9f0a',"Décaler d'un jour (et les suivantes)",`data-v="${m.date}"`):''}
+      ${!done.has(t.id)&&m.date<localISO()?it('start','check','#30d158','Je l\'ai faite : la saisir',`data-id="${t.id}" data-v="${m.date}"`):''}
       ${it('rmDay','x','#8e8e93','Retirer de cette semaine',`data-v="${m.date}"`)}</div>
       <span class="lbl">Déplacer à un autre jour (échange si le jour est pris)</span><div class="chips eq">${[0,1,2,3,4,5,6].map(i=>{const d=addDays(wd.ws,i),iso=localISO(d);const o=wd.plan.find(p=>p.date===iso);return `<button class="chip day ${iso===m.date?'on':''}" data-a="moveDay" data-v="${iso}">${DAYS[d.getDay()].charAt(0)}<br><span class="fs12" style="font-weight:500;opacity:.75">${o&&iso!==m.date?'•':d.getDate()}</span></button>`;}).join('')}</div>`;
     }else{
-      h+=`<div class="muted fs13" style="margin:0 2px 8px">Aucune séance prévue ce jour. En placer une :</div><div class="group icons">${state.templates.map(t=>`<div class="item" data-a="addDay" data-id="${t.id}" data-v="${m.date}"><div class="ico" style="background:${tplColor(t)}">${I('dumbbell')}</div><span class="grow t">${esc(t.name)}</span>${I('plus','chev')}</div>`).join('')}</div>`;
+      const tdy=localISO();
+      if(m.date<=tdy)h+=`<div class="section-h" style="margin-top:4px">Saisir une séance faite ce jour</div><div class="group icons">${state.templates.map(t=>`<div class="item" data-a="start" data-id="${t.id}" data-v="${m.date}"><div class="ico" style="background:${tplColor(t)}">${I('dumbbell')}</div><span class="grow t">${esc(t.name)}</span>${I('chev','chev')}</div>`).join('')}</div>`;
+      if(m.date>=tdy)h+=`<div class="section-h" style="margin-top:4px">Prévoir une séance ce jour</div><div class="group icons">${state.templates.map(t=>`<div class="item" data-a="addDay" data-id="${t.id}" data-v="${m.date}"><div class="ico" style="background:${tplColor(t)}">${I('dumbbell')}</div><span class="grow t">${esc(t.name)}</span>${I('plus','chev')}</div>`).join('')}</div>`;
     }
     if(wd.custom)h+=`<button class="btn plain full" data-a="resetWeek" data-v="${m.date}">Revenir au planning habituel</button>`;
     h+=`<button class="btn plain full" data-a="mClose">Fermer</button>`;
+  }else if(m.kind==='bf'){
+    h+=`<div class="sheet-t">Ajouter une séance passée</div><span class="lbl" style="margin-top:0">Date</span><input class="field" type="date" data-m="date" value="${m.date}" max="${localISO()}">
+    <span class="lbl">Séance</span><div class="group icons">${state.templates.map(t=>`<div class="item" data-a="bfGo" data-id="${t.id}"><div class="ico" style="background:${tplColor(t)}">${I('dumbbell')}</div><span class="grow t">${esc(t.name)}</span>${I('chev','chev')}</div>`).join('')}</div>
+    <div class="muted fs12" style="margin:0 4px 8px">Tu rempliras les séries comme pendant une séance, sans chrono ni minuteur de repos.</div><button class="btn plain full" data-a="mClose">Annuler</button>`;
   }else if(m.kind==='pl'){
     const t=tpl(m.t),p=t.exercises[m.k],x=exo(p.exId);
     const f=(k,l)=>`<div><span class="mini">${l}</span><input class="field" inputmode="numeric" data-m="${k}" value="${esc(m[k])}"></div>`;
@@ -813,16 +827,17 @@ const A={
   tab:d=>{ui.tab=d.v;if(d.v==='history')ui.histId=null;if(d.v==='plus')ui.plus=null;render();scrollTo(0,0);},
   plus:d=>{ui.tab='plus';ui.plus=d.v||null;ui.progTpl=null;render();scrollTo(0,0);},
   start:d=>{
-    if(cur()){ui.tab='session';render();return toast('Une séance est déjà en cours');}
-    const t=tpl(d.id);const date=$('#startDate')?.value||localISO();
-    state.sessions.push({id:uid(),date,templateId:t.id,name:t.name,start:Date.now(),end:null,status:'en cours',notes:'',restUntil:null,
+    if(cur()){ui.modal=null;ui.tab='session';render();return toast('Termine d\'abord la séance en cours');}
+    const t=tpl(d.id);const date=d.v||$('#startDate')?.value||localISO();const bf=date<localISO();ui.modal=null;
+    if(bf)toast('Saisie de la séance du '+fmtDateShort(date));
+    state.sessions.push({id:uid(),date,templateId:t.id,name:t.name,start:bf?null:Date.now(),end:null,backfill:bf,durationMin:null,status:'en cours',notes:'',restUntil:null,
       exercises:t.exercises.map(p=>({exId:p.exId,plan:{...p},status:'à faire',skipReason:null,replacedFrom:null,note:null,sets:[]}))});
     save();ui.tab='session';render();scrollTo(0,0);
   },
   toggleEx:d=>{const e=cur().exercises[+d.i];const closed=e.status==='terminé'||e.status==='non réalisé';e.collapsed=!(e.collapsed??closed);save();render();},
   exMenu:d=>{ui.modal={kind:'exMenu',i:+d.i};renderModal();},
   cycleType:d=>{const s=cur(),k=dk(s.id,+d.i,+d.r);const dr=drafts[k]=drafts[k]||{};const cu=dr.type||'travail';dr.type=TYPE_ORDER[(TYPE_ORDER.indexOf(cu)+1)%TYPE_ORDER.length];render();toast('Série : '+SET_TYPES[dr.type]);},
-  copyPrev:d=>{const s=cur(),i=+d.i,r=+d.r,e=s.exercises[i];const lp=lastPerf(e.exId,s.id);const types=e.sets.map(t=>t.type);for(let q=e.sets.length;q<rowsCount(e);q++)types.push((drafts[dk(s.id,i,q)]||{}).type||'travail');const ps=prevFor(lp,types,r);if(!ps)return;const k=dk(s.id,i,r);const dr=drafts[k]=drafts[k]||{};dr.load=fmtN(ps.load);dr.reps=ps.reps;dr.repsL=ps.repsL??'';dr.repsR=ps.repsR??'';render();},
+  copyPrev:d=>{const s=cur(),i=+d.i,r=+d.r,e=s.exercises[i];const lp=lastPerf(e.exId,s.id,s.date);const types=e.sets.map(t=>t.type);for(let q=e.sets.length;q<rowsCount(e);q++)types.push((drafts[dk(s.id,i,q)]||{}).type||'travail');const ps=prevFor(lp,types,r);if(!ps)return;const k=dk(s.id,i,r);const dr=drafts[k]=drafts[k]||{};dr.load=fmtN(ps.load);dr.reps=ps.reps;dr.repsL=ps.repsL??'';dr.repsR=ps.repsR??'';render();},
   logRow:d=>{
     const s=cur(),i=+d.i,r=+d.r,e=s.exercises[i],x=exo(e.exId),dr=drafts[dk(s.id,i,r)]||{};
     const q=f=>document.querySelector(`[data-row="${f}"][data-i="${i}"][data-r="${r}"]`);
@@ -834,11 +849,11 @@ const A={
     const rv=q('rir')?.value;const rir=rv===''||rv==null?null:+rv;
     const type=dr.type||'travail';
     const now=Date.now(),prev=e.sets[e.sets.length-1],n=e.sets.length,P=rowsCount(e);
-    e.sets.push({id:uid(),load:ld,reps,repsL,repsR,rir,type,note:null,ts:now,rest:prev&&prev.ts?Math.round((now-prev.ts)/1000):null});
+    e.sets.push({id:uid(),load:ld,reps,repsL,repsR,rir,type,note:null,ts:now,rest:!s.backfill&&prev&&prev.ts?Math.round((now-prev.ts)/1000):null});
     const pend=[];for(let q2=n;q2<P;q2++){if(q2!==r)pend.push(drafts[dk(s.id,i,q2)]);delete drafts[dk(s.id,i,q2)];}
     pend.forEach((v,j)=>{if(v)drafts[dk(s.id,i,n+1+j)]=v;});
     if(e.status==='à faire')e.status='en cours';
-    startRest(type==='echauffement'?60:(e.plan.rest||x.rest||90));
+    if(!s.backfill)startRest(type==='echauffement'?60:(e.plan.rest||x.rest||90));
     if(navigator.vibrate)navigator.vibrate(30);
     save();render();
   },
@@ -869,7 +884,7 @@ const A={
   finish:()=>{const s=cur();const left=s.exercises.filter(e=>e.status==='à faire'&&!e.sets.length).length;
     if(!confirm(`Terminer la séance ?${left?`\n${left} exercice(s) non commencé(s) resteront notés comme tels : la séance reste enregistrée.`:''}`))return;
     s.exercises.forEach(e=>{if(e.status==='en cours')e.status='terminé';delete e.collapsed;});
-    s.status='terminée';s.end=Date.now();s.restUntil=null;clearDrafts(s.id);save();ui.tab='history';ui.histId=s.id;render();scrollTo(0,0);toast('Séance enregistrée 💪');},
+    s.status='terminée';s.end=s.backfill?null:Date.now();s.restUntil=null;clearDrafts(s.id);save();ui.tab='history';ui.histId=s.id;render();scrollTo(0,0);toast('Séance enregistrée 💪');},
   cancelSess:()=>{const s=cur();if(!confirm('Supprimer définitivement cette séance en cours et toutes ses séries ?'))return;state.sessions=state.sessions.filter(x=>x!==s);save();render();},
   restAdd:d=>{const s=cur();if(!s||!s.restUntil)return;const now=Date.now();if(s.restUntil<now){s.restUntil=now;s.restDur=0;}s.restUntil+=+d.v*1000;s.restDur=Math.max(1,s.restDur+ +d.v);s.restAlerted=false;save();renderRest();tick();},
   restStop:()=>{const s=cur();if(s){s.restUntil=null;save();}renderRest();},
@@ -902,6 +917,8 @@ const A={
   newTpl:()=>{const id='t'+uid();state.templates.push({id,name:'Nouvelle séance',day:null,exercises:[]});ui.progTpl=id;save();render();scrollTo(0,0);},
   newEx:()=>{const name=$('#neName').value.trim();if(!name)return toast('Nom requis');const t=$('#neT').value,o=$('#neO').value,id='x'+uid();
     state.exercises[id]={id,name,muscles:[$('#neM').value],secondary:[],type:t,equipment:'',bodyweight:o==='bw',repsOnly:false,unilateral:o==='uni',increment:2.5,rest:t==='isolation'?75:150,repMin:8,repMax:12,setup:''};save();render();toast('Exercice créé');},
+  bfPick:()=>{ui.modal={kind:'bf',date:localISO(addDays(new Date(),-1))};renderModal();},
+  bfGo:d=>{A.start({id:d.id,v:ui.modal.date||localISO()});},
   dayMenu:d=>{ui.modal={kind:'day',date:d.v};renderModal();},
   shiftDay:d=>{const wd=weekData(parseISO(d.v));const i=wd.plan.findIndex(p=>p.date===d.v);if(i<0)return;shiftFrom(wd,i);ui.modal=null;save();render();toast('Semaine décalée');},
   shiftMissed:d=>{const wd=weekData(new Date());const i=wd.plan.findIndex(p=>p.date===d.v&&p.tid===d.id);if(i<0)return;shiftFrom(wd,i);save();render();toast('Semaine décalée');},
@@ -949,6 +966,7 @@ const B={
   sessDate:el=>{const s=state.sessions.find(x=>x.id===el.dataset.id);if(el.value){s.date=el.value;s.dateUncertain=false;}render();},
   sessNotes:el=>{state.sessions.find(x=>x.id===el.dataset.id).notes=el.value;},
   curNotes:el=>{const s=cur();if(s)s.notes=el.value;},
+  durMin:el=>{const s=cur();if(s)s.durationMin=parseNum(el.value);},
   goal:el=>{const g=state.goals.find(x=>x.id===el.dataset.id),f=el.dataset.f;if(f==='deadline')g.deadline=el.value;else{const v=parseNum(el.value);if(f==='next'||v!=null)g[f]=v;}},
   setting:el=>{const v=parseNum(el.value);if(v!=null)state.settings[el.dataset.f]=v;},
   progEx:el=>{ui.progEx=el.value;render();},
