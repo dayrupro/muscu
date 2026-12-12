@@ -381,6 +381,15 @@ body.dragmode .group:has(.dragging){overflow:visible}
 [data-theme=light] .cell::placeholder{color:rgba(0,0,0,.3)}
 .srow.up .cell::placeholder{color:#b9b3ff}
 .upnote{display:flex;gap:6px;align-items:center;font-size:12.5px;color:#b9b3ff;margin:6px 2px 0}.upnote .i{width:14px;height:14px}
+/* Perf iOS : pas de flou en direct sur les cartes qui défilent (lourd pendant l'animation du clavier) */
+.card,.group,.tile,.exb,.banner{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.card,.group,.tile,.exb,.banner{background:#121214}
+[data-theme=light] .card,[data-theme=light] .group,[data-theme=light] .tile,[data-theme=light] .exb,[data-theme=light] .banner{background:#fff}
+.sess-top{background:var(--bg);-webkit-backdrop-filter:none;backdrop-filter:none}
+/* Clavier ouvert : plus rien de collé/fixe en haut (iOS les fait sauter) */
+body.kb #topcap{display:none}
+body.kb .sess-top{position:relative;top:auto}
+.exb,.srow{transform:translateZ(0)}
 </style>
 </head>
 <body>
@@ -394,7 +403,7 @@ body.dragmode .group:has(.dragging){overflow:visible}
 'use strict';
 /* ================= Constantes & utilitaires ================= */
 const KEY='muscu.v1';
-const APP_VERSION='18 · 12 déc.';
+const APP_VERSION='19 · 12 déc.';
 const DAYS=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
 const DAYS_LONG=['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
 const SET_TYPES={travail:'Travail',echauffement:'Échauffement',backoff:'Back-off',drop:'Drop set',autre:'Autre'};
@@ -1298,7 +1307,7 @@ document.addEventListener('change',ev=>{
 document.addEventListener('focusin',ev=>{const el=ev.target;if(el.tagName==='INPUT'&&el.classList.contains('cell'))setTimeout(()=>{try{el.select();}catch(e){}},0);});
 const isField=el=>el&&el.matches&&el.matches('input:not([type=file]),select,textarea');
 document.addEventListener('focusin',ev=>{if(isField(ev.target))document.body.classList.add('kb');});
-document.addEventListener('focusout',()=>{setTimeout(()=>{if(!isField(document.activeElement)){document.body.classList.remove('kb');window.scrollTo(window.scrollX,window.scrollY);}},80);});
+document.addEventListener('focusout',()=>{setTimeout(()=>{if(!isField(document.activeElement)){document.body.classList.remove('kb');}},80);});
 document.addEventListener('touchstart',()=>{},{passive:true});
 let swX=null,swY=null;
 document.addEventListener('touchstart',ev=>{const w=ev.target.closest&&ev.target.closest('#weekSwipe');if(!w){swX=null;return;}swX=ev.touches[0].clientX;swY=ev.touches[0].clientY;},{passive:true});
