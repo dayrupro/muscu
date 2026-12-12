@@ -310,13 +310,13 @@ html,body{background:var(--bg)}
 .dot.miss{background:rgba(255,159,10,.14);border-color:rgba(255,159,10,.35)}
 .tile .v{font-size:28px}
 /* Barre d'onglets flottante en verre */
-nav.tabs{left:14px;right:14px;bottom:calc(10px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto;height:66px;padding:6px;border-radius:999px;border:1px solid var(--gline);
+nav.tabs{left:14px;right:14px;bottom:max(8px,calc(env(safe-area-inset-bottom) - 18px));max-width:520px;margin:0 auto;height:66px;padding:6px;border-radius:999px;border:1px solid var(--gline);
   background:var(--glass);-webkit-backdrop-filter:blur(30px) saturate(190%);backdrop-filter:blur(30px) saturate(190%);box-shadow:var(--ghi),0 14px 40px rgba(0,0,0,.45);gap:2px}
 nav.tabs button{border-radius:999px;justify-content:center;color:var(--t2);font-size:10px;transition:background-color .25s,color .25s}
 nav.tabs button.on{background:var(--s3);color:var(--text)}
 nav.tabs button .i{width:23px;height:23px}
 nav.tabs button .live{top:6px;right:calc(50% - 20px)}
-#restbar{bottom:calc(86px + env(safe-area-inset-bottom))}
+#restbar{bottom:calc(76px + max(8px,calc(env(safe-area-inset-bottom) - 18px)))}
 #restbar .in{background:var(--glass);border:1px solid var(--gline);border-radius:26px;-webkit-backdrop-filter:blur(30px) saturate(190%);backdrop-filter:blur(30px) saturate(190%);box-shadow:var(--ghi),0 14px 40px rgba(0,0,0,.45)}
 #restbar .btn.sm,#restbar .btn.sm.go{background:var(--s2);color:var(--text);border:1px solid var(--gline)}
 #restbar .prog{background:rgba(255,255,255,.7)}
@@ -384,7 +384,7 @@ body.dragmode .group:has(.dragging){overflow:visible}
 'use strict';
 /* ================= Constantes & utilitaires ================= */
 const KEY='muscu.v1';
-const APP_VERSION='15 · 12 déc.';
+const APP_VERSION='16 · 12 déc.';
 const DAYS=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
 const DAYS_LONG=['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
 const SET_TYPES={travail:'Travail',echauffement:'Échauffement',backoff:'Back-off',drop:'Drop set',autre:'Autre'};
