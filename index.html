@@ -366,6 +366,12 @@ nav.tabs button .live{top:6px;right:calc(50% - 20px)}
 @media (prefers-reduced-motion:no-preference){.wk-next .wk{animation:wkL .32s var(--ease)}.wk-prev .wk{animation:wkR .32s var(--ease)}.wk-fade .wk{animation:fadeIn .3s ease}}
 @keyframes wkL{from{opacity:0;transform:translateX(40px)}to{opacity:1;transform:none}}
 @keyframes wkR{from{opacity:0;transform:translateX(-40px)}to{opacity:1;transform:none}}
+.grip{width:44px;height:44px;margin:-8px -10px -8px 0;display:flex;align-items:center;justify-content:center;color:var(--t2);touch-action:none;cursor:grab;flex:none}
+.group .item[data-k]{transition:transform .2s var(--ease)}
+.group .item.dragging{transition:none;z-index:5;background:var(--s3);border-radius:16px;box-shadow:0 14px 34px rgba(0,0,0,.5);cursor:grabbing}
+.group .item.dragging::before,.group .item.dragging+.item::before{opacity:0}
+body.dragmode{user-select:none;-webkit-user-select:none}
+body.dragmode .group:has(.dragging){overflow:visible}
 </style>
 </head>
 <body>
@@ -378,7 +384,7 @@ nav.tabs button .live{top:6px;right:calc(50% - 20px)}
 'use strict';
 /* ================= Constantes & utilitaires ================= */
 const KEY='muscu.v1';
-const APP_VERSION='14 · 12 déc.';
+const APP_VERSION='15 · 12 déc.';
 const DAYS=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
 const DAYS_LONG=['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
 const SET_TYPES={travail:'Travail',echauffement:'Échauffement',backoff:'Back-off',drop:'Drop set',autre:'Autre'};
@@ -398,7 +404,7 @@ plus:'<path d="M12 5v14M5 12h14"/>',
 spark:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
 timer:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/>',
 chev:'<path d="m9 6 6 6-6 6"/>',
-back:'<path d="m15 6-6 6 6 6"/>',
+back:'<path d="m15 6-6 6 6 6"/>',grip:'<path d="M5 8h14M5 12h14M5 16h14"/>',
 target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
 scale:'<rect x="3" y="4" width="18" height="16" rx="4"/><path d="M8.5 10a5 5 0 0 1 7 0M12 10v2"/>',
 calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
@@ -965,7 +971,7 @@ function viewTplDetail(t){
   <div class="group"><div class="item" style="cursor:default"><span class="t grow">Nom</span><input class="field inline" value="${esc(t.name)}" data-bind="tplName" data-t="${t.id}" data-rr></div>
   <div class="item" style="cursor:default"><span class="t grow">Jour habituel</span><select class="field inline" data-bind="tplDay" data-t="${t.id}" data-rr><option value="">Aucun</option>${[1,2,3,4,5,6,0].map(d=>`<option value="${d}" ${t.day===d?'selected':''}>${DAYS_LONG[d]}</option>`).join('')}</select></div></div>
   <div class="section-h">Exercices<span style="text-transform:none;letter-spacing:0">${t.exercises.length}</span></div>
-  <div class="group">${t.exercises.length?t.exercises.map((p,k)=>{const x=exo(p.exId);return `<div class="item" data-a="editPl" data-t="${t.id}" data-k="${k}">${avatar(x)}<div class="grow"><div class="t">${esc(x.name)}</div><div class="s">${p.sets} × ${rng(p.repMin,p.repMax)} · RIR ${rng(p.rirMin,p.rirMax)} · repos ${fmtRest(p.rest)}</div></div>${I('chev','chev')}</div>`;}).join(''):'<div class="empty">Aucun exercice</div>'}</div>
+  <div class="group">${t.exercises.length?t.exercises.map((p,k)=>{const x=exo(p.exId);return `<div class="item" data-a="editPl" data-t="${t.id}" data-k="${k}">${avatar(x)}<div class="grow"><div class="t">${esc(x.name)}</div><div class="s">${p.sets} × ${rng(p.repMin,p.repMax)} · RIR ${rng(p.rirMin,p.rirMax)} · repos ${fmtRest(p.rest)}</div></div><span class="grip" aria-label="Déplacer">${I('grip')}</span></div>`;}).join(''):'<div class="empty">Aucun exercice</div>'}</div>
   <button class="btn secondary full" data-a="addPlPick" data-t="${t.id}">${I('plus')}Ajouter un exercice</button>
   <div class="section-h">Options</div><div class="group"><div class="item" data-a="dupTpl" data-t="${t.id}"><span class="t grow" style="color:var(--acc)">Dupliquer en variante</span></div><div class="item" data-a="delTpl" data-t="${t.id}"><span class="t grow" style="color:var(--bad)">Supprimer cette séance type</span></div></div>
   <div class="muted fs12" style="margin:0 4px">Les modifications ne changent pas les séances déjà enregistrées.</div>`;
@@ -1198,7 +1204,7 @@ const A={
   setLastDay:d=>{state.settings.lastDay=+d.v;save();render();},
   openTpl:d=>{ui.progTpl=d.t;render();toTop();},
   closeTpl:()=>{ui.progTpl=null;render();toTop();},
-  editPl:d=>{const p=tpl(d.t).exercises[+d.k];ui.modal={kind:'pl',t:d.t,k:+d.k,sets:p.sets,repMin:p.repMin,repMax:p.repMax,rirMin:p.rirMin,rirMax:p.rirMax,rest:p.rest,notes:p.notes||''};renderModal();},
+  editPl:d=>{if(Date.now()-dragBlock<450)return;const p=tpl(d.t).exercises[+d.k];ui.modal={kind:'pl',t:d.t,k:+d.k,sets:p.sets,repMin:p.repMin,repMax:p.repMax,rirMin:p.rirMin,rirMax:p.rirMax,rest:p.rest,notes:p.notes||''};renderModal();},
   mSavePl:()=>{applyPl();ui.modal=null;save();render();toast('Enregistré');},
   mvPlM:d=>{applyPl();const m=ui.modal,t=tpl(m.t),j=m.k+ +d.d;if(j<0||j>=t.exercises.length)return;[t.exercises[m.k],t.exercises[j]]=[t.exercises[j],t.exercises[m.k]];m.k=j;save();render();},
   rmPlM:()=>{const m=ui.modal,t=tpl(m.t);if(!confirm(`Retirer ${exo(t.exercises[m.k].exId).name} de ${t.name} ?`))return;t.exercises.splice(m.k,1);ui.modal=null;save();render();},
@@ -1266,6 +1272,21 @@ let swX=null,swY=null;
 document.addEventListener('touchstart',ev=>{const w=ev.target.closest&&ev.target.closest('#weekSwipe');if(!w){swX=null;return;}swX=ev.touches[0].clientX;swY=ev.touches[0].clientY;},{passive:true});
 document.addEventListener('touchend',ev=>{if(swX==null)return;const t=ev.changedTouches[0],dx=t.clientX-swX,dy=t.clientY-swY;swX=null;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.4){swipeBlock=Date.now();A.weekNav({d:dx<0?'1':'-1'});}},{passive:true});
 let swipeBlock=0;
+/* Glisser-déposer des exercices d'une séance type */
+let drag=null,dragBlock=0;
+document.addEventListener('pointerdown',ev=>{const g=ev.target.closest&&ev.target.closest('.grip');if(!g)return;ev.preventDefault();
+  const item=g.closest('.item'),items=[...item.parentElement.querySelectorAll('.item[data-k]')],rects=items.map(e=>e.getBoundingClientRect());
+  const from=items.indexOf(item);drag={item,items,rects,from,to:from,y0:ev.clientY,t:item.dataset.t};
+  item.classList.add('dragging');document.body.classList.add('dragmode');try{g.setPointerCapture(ev.pointerId);}catch(e){}
+  if(navigator.vibrate)navigator.vibrate(15);});
+document.addEventListener('pointermove',ev=>{if(!drag)return;ev.preventDefault();const dy=ev.clientY-drag.y0,{items,rects,from}=drag;
+  drag.item.style.transform=`translateY(${dy}px) scale(1.02)`;
+  const c=rects[from].top+rects[from].height/2+dy,h=rects[from].height;
+  let to=0;items.forEach((_,j)=>{if(j!==from&&rects[j].top+rects[j].height/2<c)to++;});drag.to=to;
+  items.forEach((e,j)=>{if(j===from)return;e.style.transform=(j>from&&j<=to)?`translateY(${-h}px)`:(j<from&&j>=to)?`translateY(${h}px)`:'';});},{passive:false});
+function endDrag(){if(!drag)return;dragBlock=Date.now();const {from,to,t}=drag;drag=null;document.body.classList.remove('dragmode');
+  if(from!==to){const arr=tpl(t).exercises;const [m]=arr.splice(from,1);arr.splice(to,0,m);save();}render();}
+document.addEventListener('pointerup',endDrag);document.addEventListener('pointercancel',endDrag);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick();});
 
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
