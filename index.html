@@ -403,7 +403,7 @@ body.kb .sess-top{position:relative;top:auto}
 'use strict';
 /* ================= Constantes & utilitaires ================= */
 const KEY='muscu.v1';
-const APP_VERSION='19 · 12 déc.';
+const APP_VERSION='20 · 12 déc.';
 const DAYS=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
 const DAYS_LONG=['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
 const SET_TYPES={travail:'Travail',echauffement:'Échauffement',backoff:'Back-off',drop:'Drop set',autre:'Autre'};
@@ -719,7 +719,7 @@ function viewHome(){
     h+=`<div class="hero"><div class="hero-k">${s.backfill?'Saisie en cours · '+fmtDateShort(s.date):'Séance en cours'}</div><div class="hero-t">${esc(s.name)}</div><div class="hero-m">${s.backfill?'':`<span class="row" style="gap:4px">${I('timer')}<b class="elapsed">0:00</b></span>`}<span>${sessSets(s)} séries</span></div><button class="btn" data-a="tab" data-v="session">Reprendre</button></div>`;
   }else{
     const te=wd.plan.find(p=>p.date===tdy&&!done.has(p.tid));const t=te&&tpl(te.tid);
-    if(t)h+=`<div class="hero"><div class="hero-k">Au programme</div><div class="hero-t">${esc(t.name)}</div><div class="hero-m"><span>${t.exercises.length} exercices</span><span>${t.exercises.reduce((a,p)=>a+p.sets,0)} séries</span>${avgDur()?`<span>~${avgDur()} min</span>`:''}</div><button class="btn" data-a="start" data-id="${t.id}">Commencer la séance</button></div>`;
+    if(t)h+=`<div class="hero"><div class="hero-k">Au programme</div><div class="hero-t">${esc(t.name)}</div><div class="hero-m"><span>${t.exercises.length} exercices</span><span>${t.exercises.reduce((a,p)=>a+p.sets,0)} séries</span><span>~${durLabel(tplDuration(t))}</span></div><button class="btn" data-a="start" data-id="${t.id}">Commencer la séance</button></div>`;
     else{
       const doneToday=state.sessions.some(x=>x.date===tdy&&hasWork(x));
       const nx=nextPlanned(wd,done);
@@ -999,18 +999,26 @@ function viewBody(){
   if(list.length)h+=`<div class="section-h">Entrées</div><div class="card"><table><tr><th>Date</th><th class="n">Poids</th><th class="n">Prot.</th><th class="n">Kcal</th><th></th></tr>${list.map(b=>`<tr><td>${fmtDateShort(b.date)}</td><td class="n">${b.weight!=null?fmtN(b.weight):'—'}</td><td class="n">${b.protein??'—'}</td><td class="n">${b.calories??'—'}</td><td class="n"><button class="btn plain sm" style="padding:0 4px;height:28px" data-a="delBody" data-v="${b.date}">${I('x')}</button></td></tr>`).join('')}</table></div>`;
   return h;
 }
+// Estimation de durée : échauffement 5 min + séries (≈3,5 s/rep, ×2 si unilatéral) + repos entre séries + 1 min 30 de changement d'exercice
+function tplDuration(t){if(!t.exercises.length)return 0;let sec=300,first=true;
+  for(const p of t.exercises){const x=exo(p.exId);const reps=((p.repMin||8)+(p.repMax||p.repMin||12))/2;
+    const work=Math.min(90,Math.max(25,reps*3.5))*(x.unilateral?2:1);
+    sec+=p.sets*work+Math.max(0,p.sets-1)*(p.rest||x.rest||90)+(first?0:90);first=false;}
+  return Math.round(sec/60/5)*5;}
+const durLabel=m=>m>=60?`${Math.floor(m/60)} h${m%60?String(m%60).padStart(2,'0'):''}`:`${m} min`;
 const tplColor=t=>['#3d8bff','#30b0c7','#ff9f0a','#ff375f','#5e5ce6','#30d158'][[...t.id].reduce((a,c)=>a+c.charCodeAt(0),0)%6];
 function viewProgram(){
   if(ui.progTpl){const t=tpl(ui.progTpl);if(t)return viewTplDetail(t);ui.progTpl=null;}
   const ts=[...state.templates].sort((a,b)=>((a.day??9)+6)%7-((b.day??9)+6)%7);
   return `<div class="lt">Programme</div><div class="muted fs13" style="margin:-8px 4px 14px">Ton programme de référence. Pour décaler une séance seulement cette semaine, touche le jour sur l'accueil.</div>
-  <div class="group icons">${ts.map(t=>`<div class="item" data-a="openTpl" data-t="${t.id}"><div class="ico" style="background:${tplColor(t)}">${I('dumbbell')}</div><div class="grow"><div class="t">${esc(t.name)}</div><div class="s">${t.day!=null?DAYS_LONG[t.day]:'Sans jour fixe'} · ${t.exercises.length} exercice${t.exercises.length>1?'s':''}</div></div>${I('chev','chev')}</div>`).join('')}</div>
+  <div class="group icons">${ts.map(t=>`<div class="item" data-a="openTpl" data-t="${t.id}"><div class="ico" style="background:${tplColor(t)}">${I('dumbbell')}</div><div class="grow"><div class="t">${esc(t.name)}</div><div class="s">${t.day!=null?DAYS_LONG[t.day]:'Sans jour fixe'} · ${t.exercises.length} exercice${t.exercises.length>1?'s':''}${t.exercises.length?` · ~${durLabel(tplDuration(t))}`:''}</div></div>${I('chev','chev')}</div>`).join('')}</div>
   <button class="btn secondary full" data-a="newTpl">${I('plus')}Nouvelle séance type</button>`;
 }
 function viewTplDetail(t){
   return `<div class="lt">${esc(t.name)}</div>
   <div class="group"><div class="item" style="cursor:default"><span class="t grow">Nom</span><input class="field inline" value="${esc(t.name)}" data-bind="tplName" data-t="${t.id}" data-rr></div>
   <div class="item" style="cursor:default"><span class="t grow">Jour habituel</span><select class="field inline" data-bind="tplDay" data-t="${t.id}" data-rr><option value="">Aucun</option>${[1,2,3,4,5,6,0].map(d=>`<option value="${d}" ${t.day===d?'selected':''}>${DAYS_LONG[d]}</option>`).join('')}</select></div></div>
+  ${t.exercises.length?`<div class="tiles" style="margin-top:12px"><div class="tile"><div class="k">${I('clock')}Durée estimée</div><div class="v">~${durLabel(tplDuration(t))}</div></div><div class="tile"><div class="k">${I('flame')}Séries</div><div class="v">${t.exercises.reduce((a,p)=>a+p.sets,0)}<small>· ${t.exercises.length} exos</small></div></div></div><div class="muted fs12" style="margin:6px 4px 0">Échauffement 5 min, séries, repos choisis et changements d'exercice. Se met à jour quand tu modifies la séance.</div>`:''}
   <div class="section-h">Exercices<span style="text-transform:none;letter-spacing:0">${t.exercises.length}</span></div>
   <div class="group">${t.exercises.length?t.exercises.map((p,k)=>{const x=exo(p.exId);return `<div class="item" data-a="editPl" data-t="${t.id}" data-k="${k}">${avatar(x)}<div class="grow"><div class="t">${esc(x.name)}</div><div class="s">${p.sets} × ${rng(p.repMin,p.repMax)} · RIR ${rng(p.rirMin,p.rirMax)} · repos ${fmtRest(p.rest)}</div></div><span class="grip" aria-label="Déplacer">${I('grip')}</span></div>`;}).join(''):'<div class="empty">Aucun exercice</div>'}</div>
   <button class="btn secondary full" data-a="addPlPick" data-t="${t.id}">${I('plus')}Ajouter un exercice</button>
