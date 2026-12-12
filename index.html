@@ -403,7 +403,7 @@ body.kb .sess-top{position:relative;top:auto}
 'use strict';
 /* ================= Constantes & utilitaires ================= */
 const KEY='muscu.v1';
-const APP_VERSION='21 · 12 déc.';
+const APP_VERSION='22 · 12 déc.';
 const DAYS=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
 const DAYS_LONG=['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
 const SET_TYPES={travail:'Travail',echauffement:'Échauffement',backoff:'Back-off',drop:'Drop set',autre:'Autre'};
@@ -705,6 +705,8 @@ function render(){
   const V={home:viewHome,session:viewSession,history:viewHistory,progress:viewProgress,plus:viewPlus};
   const key=[ui.tab,ui.histId,ui.plus,ui.progTpl,ui.progSub,ui.progEx,ui.tab==='session'&&cur()?cur().id:''].join('|');
   const app=$('#app');app.innerHTML=V[ui.tab]();
+  // un champ remplacé par le rendu ne déclenche pas toujours focusout sur iOS : on ré-affiche le menu
+  setTimeout(()=>{const a=document.activeElement;if(!(a&&a.matches&&a.matches('input:not([type=file]),select,textarea')))document.body.classList.remove('kb');},0);
   if(key!==render._k){app.classList.remove('enter');void app.offsetWidth;app.classList.add('enter');clearTimeout(render._t);render._t=setTimeout(()=>app.classList.remove('enter'),900);}
   render._k=key;
   if(ui.ticks){for(const sel of ui.ticks)document.querySelectorAll(sel).forEach(e=>e.classList.add('tick'));ui.ticks=null;}
@@ -938,7 +940,10 @@ function viewProgress(){
     h+=`<div class="group"><div class="item" style="cursor:default">${avatar(x)}<select class="field grow" data-bind="progEx" style="background:none;padding:6px 0;font-weight:600;font-size:17px">${opts.map(o=>`<option value="${o}" ${o===id?'selected':''}>${esc(exo(o).name)}${logged.has(o)?'':' (aucune donnée)'}</option>`).join('')}</select>${I('down','chev')}</div></div>`;
     const rows=exSeries(id);
     if(x.repsOnly){h+=chartCard('Reps max sur une série',rows.filter(r=>r.maxReps).map(r=>({date:r.date,y:r.maxReps})),'reps');h+=chartCard('Reps totales par séance',rows.map(r=>({date:r.date,y:r.totalReps})),'reps');}
-    else if(x.bodyweight){h+=chartCard('Lest maximal',rows.map(r=>({date:r.date,y:r.top})),'kg',{badge:'<span class="pill ok">Réel</span>'});h+=chartCard('Reps totales par séance',rows.map(r=>({date:r.date,y:r.totalReps})),'reps');}
+    else if(x.bodyweight){h+=chartCard('Lest maximal',rows.map(r=>({date:r.date,y:r.top})),'kg',{badge:'<span class="pill ok">Réel</span>'});
+      if(x.type==='poly'&&rows.some(r=>r.top>0)){const pts=rows.filter(r=>r.e1!=null).map(r=>({date:r.date,y:r.e1}));
+        h+=pts.length?chartCard('1RM estimé (lest)',pts,'kg de lest',{approx:true,badge:'<span class="pill warn">Approximatif</span>',foot:"Epley sur poids de corps + lest (séries de 1 à 10 reps, hors RIR ≥ 4), puis poids de corps retiré. Ce n'est pas un record réalisé."}):`<div class="card muted fs13">1RM estimé : renseigne ton poids de corps (Plus → Poids & nutrition) pour le calculer.</div>`;}
+      h+=chartCard('Reps totales par séance',rows.map(r=>({date:r.date,y:r.totalReps})),'reps');}
     else{
       h+=chartCard('Charge maximale',rows.map(r=>({date:r.date,y:r.top})),'kg',{badge:'<span class="pill ok">Réel</span>'});
       if(x.type==='poly'){const pts=rows.filter(r=>r.e1!=null).map(r=>({date:r.date,y:r.e1}));
@@ -1296,7 +1301,7 @@ const B={
   durMin:el=>{const s=cur();if(s)s.durationMin=parseNum(el.value);},
   goal:el=>{const g=state.goals.find(x=>x.id===el.dataset.id),f=el.dataset.f;if(f==='deadline')g.deadline=el.value;else{const v=parseNum(el.value);if(f==='next'||v!=null)g[f]=v;}},
   setting:el=>{const v=parseNum(el.value);if(v!=null)state.settings[el.dataset.f]=v;},
-  progEx:el=>{ui.progEx=el.value;render();},
+  progEx:el=>{ui.progEx=el.value;el.blur();document.body.classList.remove('kb');render();},
   import:el=>{const f=el.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.version||!d.sessions||!d.templates)throw 0;
     if(!confirm('Remplacer toutes les données actuelles par ce fichier ?'))return;state=d;save();render();toast('Import réussi');}catch(e){toast('Fichier invalide');}};r.readAsText(f);},
 };
@@ -1320,7 +1325,7 @@ document.addEventListener('change',ev=>{
 });
 document.addEventListener('focusin',ev=>{const el=ev.target;if(el.tagName==='INPUT'&&el.classList.contains('cell'))setTimeout(()=>{try{el.select();}catch(e){}},0);});
 const isField=el=>el&&el.matches&&el.matches('input:not([type=file]),select,textarea');
-document.addEventListener('focusin',ev=>{if(isField(ev.target))document.body.classList.add('kb');});
+document.addEventListener('focusin',ev=>{if(isField(ev.target)&&ev.target.tagName!=='SELECT'&&ev.target.type!=='date')document.body.classList.add('kb');});
 document.addEventListener('focusout',()=>{setTimeout(()=>{if(!isField(document.activeElement)){document.body.classList.remove('kb');}},80);});
 document.addEventListener('touchstart',()=>{},{passive:true});
 let swX=null,swY=null;
