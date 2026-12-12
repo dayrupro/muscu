@@ -371,7 +371,7 @@ nav.tabs button .live{top:6px;right:calc(50% - 20px)}
 'use strict';
 /* ================= Constantes & utilitaires ================= */
 const KEY='muscu.v1';
-const APP_VERSION='11 · 12 déc.';
+const APP_VERSION='12 · 12 déc.';
 const DAYS=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
 const DAYS_LONG=['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
 const SET_TYPES={travail:'Travail',echauffement:'Échauffement',backoff:'Back-off',drop:'Drop set',autre:'Autre'};
@@ -595,7 +595,19 @@ function bestE1rm(exId){let best=null;for(const t of setsOf(exId)){if(t.rir!=nul
 /* ================= Planning de la semaine (décalages) ================= */
 const tshort=t=>t?t.name.split(' —')[0]:'';
 function defaultPlan(ws){const out=[];for(let i=0;i<7;i++){const d=addDays(ws,i);for(const t of state.templates)if(t.day===d.getDay())out.push({date:localISO(d),tid:t.id});}return out;}
-function weekData(d){const ws=weekStart(d),key=localISO(ws);state.weeks=state.weeks||{};const w=state.weeks[key];return {ws,key,plan:(w?w.plan:defaultPlan(ws)).filter(p=>tpl(p.tid)).map(p=>({...p})),dismissed:w?.dismissed||[],custom:!!w};}
+// Recale le planning sur la réalité : une séance faite un autre jour prend la date réelle,
+// et les séances suivantes non faites sont repoussées d'un jour si besoin (sans dépasser dimanche)
+function alignPlan(ws,plan){
+  const actual={};for(const x of sessionsInRange(ws,addDays(ws,7)).sort((a,b)=>a.date.localeCompare(b.date)))if(x.templateId&&!actual[x.templateId])actual[x.templateId]=x.date;
+  const sun=localISO(addDays(ws,6));plan.sort((a,b)=>a.date.localeCompare(b.date));let prev=null;
+  for(const p of plan){
+    if(actual[p.tid])p.date=actual[p.tid];
+    else if(prev&&p.date<=prev){const c=localISO(addDays(parseISO(prev),1));p.date=c>sun?sun:c;}
+    if(!prev||p.date>prev)prev=p.date;
+  }
+  return plan.sort((a,b)=>a.date.localeCompare(b.date));
+}
+function weekData(d){const ws=weekStart(d),key=localISO(ws);state.weeks=state.weeks||{};const w=state.weeks[key];const plan=(w?w.plan:defaultPlan(ws)).filter(p=>tpl(p.tid)).map(p=>({...p}));return {ws,key,plan:alignPlan(ws,plan),dismissed:w?.dismissed||[],custom:!!w};}
 function setWeek(wd,plan,dismissed){state.weeks=state.weeks||{};plan.sort((a,b)=>a.date.localeCompare(b.date));state.weeks[wd.key]={plan,dismissed:dismissed??wd.dismissed};}
 function doneTids(wd){return new Set(sessionsInRange(wd.ws,addDays(wd.ws,7)).map(s=>s.templateId));}
 function missedOf(wd,done){const tdy=localISO();return wd.plan.filter(p=>p.date<tdy&&!done.has(p.tid)&&!wd.dismissed.includes(p.tid));}
