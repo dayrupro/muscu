@@ -377,6 +377,10 @@ body.dragmode .group:has(.dragging){overflow:visible}
 .sess-top{top:calc(0px - env(safe-area-inset-top))}
 .srow:not(.done):not(.next) .cell{background:rgba(255,255,255,.04)}
 [data-theme=light] .srow:not(.done):not(.next) .cell{background:rgba(0,0,0,.03)}
+.cell::placeholder{color:rgba(235,235,245,.38);font-weight:600}
+[data-theme=light] .cell::placeholder{color:rgba(0,0,0,.3)}
+.srow.up .cell::placeholder{color:#b9b3ff}
+.upnote{display:flex;gap:6px;align-items:center;font-size:12.5px;color:#b9b3ff;margin:6px 2px 0}.upnote .i{width:14px;height:14px}
 </style>
 </head>
 <body>
@@ -390,7 +394,7 @@ body.dragmode .group:has(.dragging){overflow:visible}
 'use strict';
 /* ================= Constantes & utilitaires ================= */
 const KEY='muscu.v1';
-const APP_VERSION='17 · 12 déc.';
+const APP_VERSION='18 · 12 déc.';
 const DAYS=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
 const DAYS_LONG=['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
 const SET_TYPES={travail:'Travail',echauffement:'Échauffement',backoff:'Back-off',drop:'Drop set',autre:'Autre'};
@@ -546,6 +550,25 @@ function lastPerf(exId,excludeId,before){
   for(const s of sortedSessions()){if(s.id===excludeId||(before&&s.date>before))continue;
     for(const e of s.exercises){if(e.exId===exId){const sets=e.sets.filter(counted);if(sets.length)return {session:s,sets,all:e.sets};}}}
   return null;
+}
+function lastPerfs(exId,excludeId,before,n){const out=[];
+  for(const s of sortedSessions()){if(s.id===excludeId||(before&&s.date>before))continue;
+    for(const e of s.exercises){if(e.exId===exId){const sets=e.sets.filter(counted);if(sets.length){out.push({session:s,sets,all:e.sets});break;}}}
+    if(out.length>=n)break;}
+  return out;}
+// Objectif d'une série : la perf de la même série la dernière fois ; +1 rep (ou +1 palier en haut de fourchette)
+// si la même perf a été faite 2 séances de suite. Ce n'est qu'une proposition affichée en gris.
+function rowTarget(x,p,lp,lp2,sg,types,r){
+  const ps=prevFor(lp,types,r);if(!ps)return null;
+  if(types[r]==='echauffement')return {load:ps.load,reps:ps.reps};
+  const inc=x.increment||2.5;
+  if(sg&&sg.up&&!x.repsOnly)return {load:sg.load,reps:p.repMin,up:'charge'};
+  const ps2=prevFor(lp2,types,r);
+  if(ps2&&ps.reps!=null&&(ps.load||0)===(ps2.load||0)&&ps.reps===ps2.reps){
+    if(ps.reps<p.repMax||x.repsOnly||(x.bodyweight&&!(ps.load>0)))return {load:ps.load,reps:ps.reps+1,up:'rep'};
+    return {load:(ps.load||0)+inc,reps:p.repMin,up:'charge'};
+  }
+  return {load:ps.load,reps:ps.reps};
 }
 function e1rm(load,reps){return (reps>=1&&reps<=10)?load*(1+reps/30):null;}
 const rowsCount=e=>Math.max(e.plan.sets+e.sets.filter(t=>t.type==='echauffement').length,e.sets.length);
@@ -760,7 +783,7 @@ function exBlock(s,e,i){
   const notes=[e.replacedFrom?`Remplace ${exo(e.replacedFrom).name}`:'',p.notes||'',x.setup?`Réglage : ${x.setup}`:''].filter(Boolean);
   if(notes.length)h+=`<div class="exnote clamp" data-a="expandNote">${I('note')}<span>${esc(notes.join(' · '))}</span></div>`;
   if(e.status==='non réalisé')return h+`<div class="hint">Motif : ${esc(e.skipReason||'non précisé')}</div><button class="addset" data-a="unskip" data-i="${i}">Annuler « non réalisé »</button></div>`;
-  const lp=lastPerf(e.exId,s.id,s.date);
+  const lps=lastPerfs(e.exId,s.id,s.date,2),lp=lps[0]||null,lp2=lps[1]||null;
   const sg=suggest(p,x,lp);
   let hint=null;
   if(p.topSet){const top=e.sets.find(t=>t.type==='travail');if(top&&top.load)hint=`Back-off conseillé : <b>${fmtN(round25(top.load*0.9))}–${fmtN(round25(top.load*0.95))} kg</b> (−5 à −10 %)`;}
@@ -777,18 +800,21 @@ function exBlock(s,e,i){
     if(s.rirAsk&&s.rirAsk.id===t.id&&t.rir==null)h+=`<div class="rirask"><span>RIR ?</span>${[0,1,2,3,4,5].map(v=>`<button class="chip" data-a="rirPick" data-i="${i}" data-k="${k}" data-v="${v}">${rirL(v)}</button>`).join('')}</div>`;
     if(t.note)h+=`<div class="setnote">${I('note')} ${esc(t.note)}</div>`;
   });
-  const last=[...e.sets].reverse().find(counted);
+  const last=[...e.sets].reverse().find(counted);let upNote=null;
   for(let r=e.sets.length;r<P;r++){
     const d=drafts[dk(s.id,i,r)]||{},ps=prevFor(lp,types,r),warm=types[r]==='echauffement';
-    const phL=warm?(ps?ps.load:null):(last?last.load:(sg?sg.load:(ps?ps.load:(p.startLoad??(x.bodyweight?0:null)))));
-    const phR=warm?(ps?ps.reps:null):(last?last.reps:(ps?ps.reps:null));
-    const next=r===e.sets.length?' next':'';
+    const tg=rowTarget(x,p,lp,lp2,sg,types,r);
+    const phL=tg?tg.load:(warm?null:(last?last.load:(sg?sg.load:(p.startLoad??(x.bodyweight?0:null)))));
+    const phR=tg?tg.reps:(warm?null:(last?last.reps:null));
+    const next=(r===e.sets.length?' next':'')+(tg&&tg.up?' up':'');
+    if(tg&&tg.up&&r===e.sets.length)upNote=tg.up==='rep'?'Même perf 2 séances de suite : +1 rep proposée (en violet).':`Objectif atteint : ${loadLabel(x,tg.load)} proposé (en violet).`;
     h+=`<div class="srow${uni}${next}"><button class="sn t-${d.type||'travail'}" data-a="cycleType" data-i="${i}" data-r="${r}" aria-label="Type de série">${marks[r]}</button><button class="prev" data-a="copyPrev" data-i="${i}" data-r="${r}">${ps?esc(setShort(x,ps)):'—'}</button>
     <input class="cell" inputmode="decimal" placeholder="${phL==null?'':esc(fmtN(phL))}" value="${esc(d.load??'')}" data-row="load" data-i="${i}" data-r="${r}">
     ${x.unilateral?`<div class="cell2"><input class="cell" inputmode="numeric" placeholder="${last?.repsL??ps?.repsL??''}" value="${esc(d.repsL??'')}" data-row="repsL" data-i="${i}" data-r="${r}"><input class="cell" inputmode="numeric" placeholder="${last?.repsR??ps?.repsR??''}" value="${esc(d.repsR??'')}" data-row="repsR" data-i="${i}" data-r="${r}"></div>`
       :`<input class="cell" inputmode="numeric" placeholder="${phR??''}" value="${esc(d.reps??'')}" data-row="reps" data-i="${i}" data-r="${r}">`}
     <button class="chk" data-a="logRow" data-i="${i}" data-r="${r}" aria-label="Valider la série">${I('check')}</button></div>`;
   }
+  if(upNote)h+=`<div class="upnote">${I('up')}<span>${upNote} Tu restes libre de changer.</span></div>`;
   h+=`<button class="addset" data-a="planSets" data-i="${i}" data-d="1">${I('plus')}Ajouter une série</button>`;
   return h+'</div>';
 }
