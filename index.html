@@ -403,7 +403,7 @@ body.kb .sess-top{position:relative;top:auto}
 'use strict';
 /* ================= Constantes & utilitaires ================= */
 const KEY='muscu.v1';
-const APP_VERSION='20 · 12 déc.';
+const APP_VERSION='21 · 12 déc.';
 const DAYS=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
 const DAYS_LONG=['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
 const SET_TYPES={travail:'Travail',echauffement:'Échauffement',backoff:'Back-off',drop:'Drop set',autre:'Autre'};
@@ -641,7 +641,11 @@ function goalCurrent(g){
 }
 function goalPct(g,c){const base=Math.max(c?c.value:0,g.metric==='maxLoad'?(g.declaredValue||0):0);return Math.max(0,Math.min(100,base/g.target*100));}
 function goalTargetLabel(g){const x=exo(g.exId);if(g.metric==='maxLoad')return loadLabel(x,g.target)+(g.next?` puis ${fmtN(g.next)}`:'');if(g.metric==='maxReps')return `${g.target} reps`;if(g.metric==='setsAt')return `${g.target} × ${g.reps} à ${fmtN(g.load)} kg`;return g.target;}
-function bestE1rm(exId){let best=null;for(const t of setsOf(exId)){if(t.rir!=null&&t.rir>=4)continue;const v=e1rm(t.load||0,t.reps);if(v&&(!best||v>best.v))best={v,t};}return best;}
+function setE1(x,t,date){if(t.rir!=null&&t.rir>=4)return null;
+  if(x.bodyweight){const bw=bwAt(date);if(bw==null)return null;const tot=e1rm(bw+(t.load||0),t.reps);return tot==null?null:{v:tot-bw,tot,bw};}
+  const v=e1rm(t.load||0,t.reps);return v==null?null:{v,tot:v};}
+function bestE1rm(exId){const x=exo(exId);let best=null;for(const t of setsOf(exId)){const r=setE1(x,t,t.date);if(r&&(!best||r.v>best.v))best={...r,t};}return best;}
+const e1Label=(x,e)=>x.bodyweight?`${e.v>=0?'+':'−'}${fmtN(Math.round(Math.abs(e.v)*10)/10)} kg (total ≈ ${fmtN(Math.round(e.tot))} kg)`:`${fmtN(Math.round(e.v*10)/10)} kg`;
 
 /* ================= Planning de la semaine (décalages) ================= */
 const tshort=t=>t?t.name.split(' —')[0]:'';
@@ -918,8 +922,8 @@ function exSeries(exId){
   for(const s of [...state.sessions].sort((a,b)=>sessKey(a).localeCompare(sessKey(b)))){
     const sets=s.exercises.filter(e=>e.exId===exId).flatMap(e=>e.sets.filter(counted));if(!sets.length)continue;
     const top=Math.max(...sets.map(t=>t.load||0));
-    const e1=Math.max(0,...sets.filter(t=>t.rir==null||t.rir<4).map(t=>e1rm(t.load||0,t.reps)||0));
-    rows.push({date:s.date,sets,top,maxReps:Math.max(0,...sets.filter(t=>!x.bodyweight||!t.load).map(t=>t.reps)),totalReps:sets.reduce((a,t)=>a+(t.reps||0),0),e1:e1||null});
+    const es=sets.map(t=>setE1(x,t,s.date)).filter(Boolean);const e1=es.length?Math.max(...es.map(e=>e.v)):null;
+    rows.push({date:s.date,sets,top,maxReps:Math.max(0,...sets.filter(t=>!x.bodyweight||!t.load).map(t=>t.reps)),totalReps:sets.reduce((a,t)=>a+(t.reps||0),0),e1});
   }
   return rows;
 }
@@ -937,7 +941,9 @@ function viewProgress(){
     else if(x.bodyweight){h+=chartCard('Lest maximal',rows.map(r=>({date:r.date,y:r.top})),'kg',{badge:'<span class="pill ok">Réel</span>'});h+=chartCard('Reps totales par séance',rows.map(r=>({date:r.date,y:r.totalReps})),'reps');}
     else{
       h+=chartCard('Charge maximale',rows.map(r=>({date:r.date,y:r.top})),'kg',{badge:'<span class="pill ok">Réel</span>'});
-      if(x.type==='poly')h+=chartCard('1RM estimé',rows.filter(r=>r.e1).map(r=>({date:r.date,y:r.e1})),'kg',{approx:true,badge:'<span class="pill warn">Approximatif</span>',foot:"Formule d'Epley, séries de 1 à 10 reps, hors RIR ≥ 4. Ce n'est pas un record réalisé."});
+      if(x.type==='poly'){const pts=rows.filter(r=>r.e1!=null).map(r=>({date:r.date,y:r.e1}));
+        if(x.bodyweight&&!pts.length&&rows.length)h+=`<div class="card muted fs13">1RM estimé : renseigne ton poids de corps (Plus → Poids & nutrition) pour le calculer.</div>`;
+        else h+=chartCard(x.bodyweight?'1RM estimé (lest)':'1RM estimé',pts,x.bodyweight?'kg de lest':'kg',{approx:true,badge:'<span class="pill warn">Approximatif</span>',foot:x.bodyweight?"Epley sur poids de corps + lest (séries de 1 à 10 reps, hors RIR ≥ 4), puis poids de corps retiré. Ce n'est pas un record réalisé.":"Formule d'Epley, séries de 1 à 10 reps, hors RIR ≥ 4. Ce n'est pas un record réalisé."});}
       else h+=chartCard('Reps totales par séance',rows.map(r=>({date:r.date,y:r.totalReps})),'reps');
     }
     h+=`<div class="section-h">Historique</div><div class="card">${rows.length?[...rows].reverse().map(r=>`<div class="kv"><span class="muted">${fmtDateShort(r.date)}</span><span>${r.sets.map(t=>esc(setShort(x,t))).join(', ')}</span></div>`).join(''):'<div class="empty">Aucune série enregistrée.</div>'}</div>`;
@@ -952,8 +958,8 @@ function viewProgress(){
     h+=`<div class="section-h">Volume par semaine</div><div class="card"><div class="chart-t"><div><div class="muted fs13 b">Cette semaine</div><div class="v">${fmtK(vals[7].t)}</div></div></div><div style="display:flex;align-items:flex-end;gap:6px;height:120px">${vals.map((v,k)=>`<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px"><span class="muted" style="font-size:10px">${v.n||''}</span><div title="${fmtK(v.t)}" style="width:100%;height:${Math.max(3,v.t/vm*90)}%;background:${k===7?'var(--acc)':'var(--acc-soft)'};border-radius:6px"></div></div>`).join('')}</div><div class="row between muted" style="font-size:10px;margin-top:6px"><span>${vals[0].a.toLocaleDateString('fr-FR',{day:'numeric',month:'short'})}</span><span>Cette semaine</span></div><div class="muted fs12 mt">Charge × reps hors échauffement (chiffre au-dessus = nombre de séances). Poids du corps inclus seulement s'il est renseigné.</div></div>`;
   }else{
     const ids=[...new Set(state.sessions.flatMap(s=>s.exercises.filter(e=>e.sets.some(counted)).map(e=>e.exId)))];
-    h+=`<div class="section-h">Records réels</div><div class="group">${ids.length?ids.map(id=>{const x=exo(id);const sets=setsOf(id);const m=Math.max(...sets.map(t=>t.load||0));const b=sets.filter(t=>(t.load||0)===m).sort((a,c)=>c.reps-a.reps)[0];const mr=x.bodyweight?Math.max(0,...sets.filter(t=>!t.load).map(t=>t.reps)):0;const e=x.type==='poly'&&!x.bodyweight?bestE1rm(id):null;
-      return `<div class="item" style="cursor:default">${avatar(x)}<div class="grow"><div class="t">${esc(x.name)}</div><div class="s">${fmtDateShort(b.date)}${e?` · 1RM est. ≈ ${fmtN(Math.round(e.v*10)/10)} kg (approx.)`:''}${mr?` · max PDC ${mr} reps`:''}</div></div><div class="b" style="font-size:16px;white-space:nowrap">${esc(loadLabel(x,m))} × ${b.reps}</div></div>`;}).join(''):'<div class="empty">Aucune donnée.</div>'}</div>`;
+    h+=`<div class="section-h">Records réels</div><div class="group">${ids.length?ids.map(id=>{const x=exo(id);const sets=setsOf(id);const m=Math.max(...sets.map(t=>t.load||0));const b=sets.filter(t=>(t.load||0)===m).sort((a,c)=>c.reps-a.reps)[0];const mr=x.bodyweight?Math.max(0,...sets.filter(t=>!t.load).map(t=>t.reps)):0;const e=x.type==='poly'?bestE1rm(id):null;
+      return `<div class="item" style="cursor:default">${avatar(x)}<div class="grow"><div class="t">${esc(x.name)}</div><div class="s">${fmtDateShort(b.date)}${e?` · 1RM est. ≈ ${e1Label(x,e)} (approx.)`:''}${mr?` · max PDC ${mr} reps`:''}</div></div><div class="b" style="font-size:16px;white-space:nowrap">${esc(loadLabel(x,m))} × ${b.reps}</div></div>`;}).join(''):'<div class="empty">Aucune donnée.</div>'}</div>`;
     h+=`<div class="section-h">Déclarés avant l'app</div><div class="group">${state.goals.filter(g=>g.declared).map(g=>`<div class="item" style="cursor:default">${avatar(exo(g.exId))}<div class="grow t">${esc(exo(g.exId).name)}</div><span class="muted">${esc(g.declared)}</span></div>`).join('')}</div><div class="muted fs12" style="margin:0 4px">Non vérifiés dans l'historique : affichés à part des records réels.</div>`;
   }
   return h;
@@ -967,12 +973,12 @@ function viewPlus(){
 }
 function viewGoals(){
   let h=`<div class="lt">Objectifs</div>`;
-  for(const g of state.goals){const x=exo(g.exId),c=goalCurrent(g);const e=g.metric==='maxLoad'&&!x.bodyweight?bestE1rm(g.exId):null;const pct=goalPct(g,c);
+  for(const g of state.goals){const x=exo(g.exId),c=goalCurrent(g);const e=g.metric==='maxLoad'?bestE1rm(g.exId):null;const pct=goalPct(g,c);
     h+=`<div class="card"><div class="exb-head">${avatar(x)}<div class="grow"><div class="b" style="font-size:17px">${esc(g.label)}</div><div class="muted fs13">Objectif : ${goalTargetLabel(g)}</div></div><button class="icon-btn" data-a="delGoal" data-id="${g.id}" aria-label="Supprimer">${I('x')}</button></div>
     <div class="bar" style="height:8px;margin:14px 0 12px"><i style="width:${pct}%"></i></div>
     <div class="kv"><span>Meilleur réel <span class="pill ok">App</span></span><b>${c?c.label:'—'}</b></div>
     ${g.declared?`<div class="kv"><span>Déclaré <span class="pill">Avant l'app</span></span><span>${esc(g.declared)}</span></div>`:''}
-    ${e?`<div class="kv"><span>1RM estimé <span class="pill warn">Approx.</span></span><span>≈ ${fmtN(Math.round(e.v*10)/10)} kg</span></div>`:''}
+    ${e?`<div class="kv"><span>1RM estimé <span class="pill warn">Approx.</span></span><span>≈ ${e1Label(x,e)}</span></div>`:''}${g.metric==='maxLoad'&&x.bodyweight&&!e&&latestBW()==null?`<div class="kv"><span>1RM estimé</span><span class="muted">Renseigne ton poids</span></div>`:''}
     <div class="grid3 mt"><div><span class="mini">Cible</span><input class="field" inputmode="decimal" value="${fmtN(g.target)}" data-bind="goal" data-id="${g.id}" data-f="target" data-rr></div>${g.metric==='maxLoad'?`<div><span class="mini">Étape suivante</span><input class="field" inputmode="decimal" value="${g.next?fmtN(g.next):''}" data-bind="goal" data-id="${g.id}" data-f="next" data-rr></div>`:'<div></div>'}<div><span class="mini">Échéance</span><input class="field" type="date" value="${g.deadline||''}" data-bind="goal" data-id="${g.id}" data-f="deadline"></div></div></div>`;}
   h+=`<div class="section-h">Nouvel objectif</div><div class="card"><span class="lbl" style="margin-top:0">Exercice</span><select class="field" id="ngEx">${Object.values(state.exercises).sort((a,b)=>a.name.localeCompare(b.name)).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
   <span class="lbl">Type</span><select class="field" id="ngM"><option value="maxLoad">Charge maximale (kg)</option><option value="maxReps">Reps max au poids du corps</option></select>
