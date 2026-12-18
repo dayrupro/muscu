@@ -427,7 +427,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 'use strict';
 /* ================= Constantes & utilitaires ================= */
 const KEY='muscu.v1';
-const APP_VERSION='28 · Repos';
+const APP_VERSION='29 · Repos';
 const DAYS=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
 const DAYS_LONG=['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
 const SET_TYPES={travail:'Travail',echauffement:'Échauffement',backoff:'Back-off',drop:'Drop set',autre:'Autre'};
@@ -1126,7 +1126,7 @@ function exBlock(s,e,i){
 let audioCtx=null;
 function unlockAudio(){if(!audioCtx){try{audioCtx=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}}if(audioCtx&&audioCtx.state==='suspended')audioCtx.resume();}
 function beep(){try{if(audioCtx)[0,0.25,0.5].forEach(o=>{const os=audioCtx.createOscillator(),g=audioCtx.createGain();os.frequency.value=880;os.connect(g);g.connect(audioCtx.destination);g.gain.setValueAtTime(0.25,audioCtx.currentTime+o);g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+o+0.2);os.start(audioCtx.currentTime+o);os.stop(audioCtx.currentTime+o+0.2);});}catch(e){}}
-function startRest(sec){const s=cur();if(!s)return;s.restUntil=Date.now()+sec*1000;s.restDur=sec;s.restAlerted=false;ui.restAnim=true;restNotif('start');}
+function startRest(sec){const s=cur();if(!s)return;s.restUntil=Date.now()+sec*1000;s.restDur=sec;s.restAlerted=false;ui.restAnim=true;restNotif('clear');}
 let hapEl=null;
 function haptic(n){try{if(navigator.vibrate&&navigator.vibrate([200,100,200]))return;
   if(!hapEl){hapEl=document.createElement('label');hapEl.setAttribute('aria-hidden','true');hapEl.style.cssText='position:fixed;left:-99px;top:0;opacity:0;pointer-events:none';hapEl.innerHTML='<input type="checkbox" switch>';document.body.appendChild(hapEl);}
@@ -1139,10 +1139,7 @@ async function restNotif(kind){try{if(!('Notification' in window)||Notification.
   const reg=await navigator.serviceWorker.ready,s=cur();
   if(kind==='clear'||!s||!s.restUntil){(await reg.getNotifications({tag:'rest'})).forEach(n=>n.close());return;}
   const st=curStep(s);const b=st?stepBrief(s,st):null;
-  const hm=new Date(s.restUntil).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
-  const title=kind==='start'?`Repos ${fmtRest(s.restDur)} · reprise à ${hm}`:`C'est reparti : ${b?b.name:'fin de séance'}`;
-  const body=b?(kind==='start'?`Ensuite : ${b.name}\n${b.line}`:b.line):'';
-  await reg.showNotification(title,{body,tag:'rest',renotify:kind==='end',silent:kind==='start',icon:'icon-192.png',vibrate:kind==='end'?[200,100,200]:undefined,timestamp:s.restUntil,data:{rest:1}});}catch(e){}}
+  await reg.showNotification(`C'est reparti : ${b?b.name:'fin de séance'}`,{body:b?b.line:'',tag:'rest',renotify:true,icon:'icon-192.png',vibrate:[200,100,200],data:{rest:1}});}catch(e){}}
 function renderRest(){
   const s=cur(),el=$('#restbar');
   if(!s||!s.restUntil){el.style.display='none';el.innerHTML='';return;}
@@ -1569,7 +1566,7 @@ const A={
     s.exercises.forEach(e=>{if(e.status==='en cours')e.status='terminé';delete e.collapsed;});
     s.status='terminée';s.end=s.backfill?null:Date.now();s.restUntil=null;clearDrafts(s.id);save();ui.tab='history';ui.histId=s.id;render();toTop();ui.modal={kind:'summary',sid:s.id};renderModal();},
   cancelSess:()=>{const s=cur();if(!confirm('Supprimer définitivement cette séance en cours et toutes ses séries ?'))return;state.sessions=state.sessions.filter(x=>x!==s);save();render();},
-  restAdd:d=>{const s=cur();if(!s||!s.restUntil)return;const now=Date.now();if(s.restUntil<now){s.restUntil=now;s.restDur=0;}s.restUntil+=+d.v*1000;s.restDur=Math.max(1,s.restDur+ +d.v);s.restAlerted=false;save();renderRest();tick();restNotif('start');},
+  restAdd:d=>{const s=cur();if(!s||!s.restUntil)return;const now=Date.now();if(s.restUntil<now){s.restUntil=now;s.restDur=0;}s.restUntil+=+d.v*1000;s.restDur=Math.max(1,s.restDur+ +d.v);s.restAlerted=false;save();renderRest();tick();},
   restNotifOn:async()=>{try{await Notification.requestPermission();}catch(e){}render();},
   restStop:()=>{const s=cur();if(s){s.restUntil=null;save();}restNotif('clear');render();},
   editSet:d=>{const s=state.sessions.find(x=>x.id===d.sid),t=s.exercises[+d.i].sets[+d.k];ui.modal={kind:'set',sid:d.sid,i:+d.i,k:+d.k,load:fmtN(t.load),reps:t.reps??'',repsL:t.repsL??'',repsR:t.repsR??'',rest:t.rest??'',rir:t.rir,type:t.type,note:t.note||''};renderModal();},
