@@ -424,7 +424,7 @@ body.kb .sess-top{position:relative;top:auto}
 'use strict';
 /* ================= Constantes & utilitaires ================= */
 const KEY='muscu.v1';
-const APP_VERSION='25 · programmes';
+const APP_VERSION='26 · progression';
 const DAYS=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
 const DAYS_LONG=['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
 const SET_TYPES={travail:'Travail',echauffement:'Échauffement',backoff:'Back-off',drop:'Drop set',autre:'Autre'};
@@ -581,8 +581,8 @@ function lastPerf(exId,excludeId,before){
     for(const e of s.exercises){if(e.exId===exId){const sets=e.sets.filter(counted);if(sets.length)return {session:s,sets,all:e.sets};}}}
   return null;
 }
-function lastPerfs(exId,excludeId,before,n){const out=[];
-  for(const s of sortedSessions()){if(s.id===excludeId||(before&&s.date>before))continue;
+function lastPerfs(exId,excludeId,before,n,tid){const out=[];
+  for(const s of sortedSessions()){if(s.id===excludeId||(before&&s.date>before)||(tid&&s.templateId!==tid))continue;
     for(const e of s.exercises){if(e.exId===exId){const sets=e.sets.filter(counted);if(sets.length){out.push({session:s,sets,all:e.sets});break;}}}
     if(out.length>=n)break;}
   return out;}
@@ -761,6 +761,7 @@ function migrate(){
   if(!state.programs.length){state.programs.push({id:'legacy',name:'Upper / Lower',activatedAt:'2000-01-01'});state.activeProgram='legacy';}
   state.templates.forEach(t=>{if(!t.programId)t.programId='legacy';});
   if(!state.installed.includes('hc1')){const pid=installProgram(PROG_HC);state.activeProgram=pid;state.installed.push('hc1');}
+  if(!state.installed.includes('hc2')){for(const pr of state.programs)for(const r of pr.prog||[])if(r.rule==='load_when_all_sets_completed_at_target_rir')r.increment_kg=[2.5];state.installed.push('hc2');}
   if(!state.programs.some(p=>p.id===state.activeProgram))state.activeProgram=state.programs[0].id;
   save();
 }
@@ -851,8 +852,8 @@ function proposal(s,i){
   if(!lp.sets.every(t=>t.rir!=null&&t.rir>=lpp.rirMin))return null;
   const top=Math.max(...lp.sets.map(t=>t.load||0)),key=slotKey(s,e),ov=state.slotLoads[key];
   if(ov&&ov.date>lp.session.date)return null;
-  if(r.rule==='load_when_all_sets_completed_at_target_rir'){if(!lp.sets.every(t=>t.reps>=lpp.repMin))return null;return {kind:'inc',top,incs:r.increment_kg||[]};}
-  if(r.rule==='double_progression'){if(!lp.sets.every(t=>t.reps>=lpp.repMax))return null;return {kind:'free',top};}
+  if(r.rule==='load_when_all_sets_completed_at_target_rir'){if(!lp.sets.every(t=>t.reps>=lpp.repMax))return null;return {kind:'inc',top,incs:r.increment_kg||[2.5]};}
+  if(r.rule==='double_progression'){if(!lp.sets.every(t=>t.reps>=lpp.repMax))return null;return {kind:'inc',top,incs:[x.increment||2.5],custom:true};}
   if(r.rule==='reps_progression'){const a=pullArr(s,e),o=state.pullTargets[key];if(o&&o.date>=localISO(weekStart(parseISO(s.date))))return null;
     if(!a.every((v,k)=>(lp.sets[k]?.reps??0)>=v))return null;const nx=[...a];
     if(nx.some(v=>v<12))nx.fill(12);else{const k=nx.findIndex(v=>v<15);if(k<0)return null;nx[k]++;}
@@ -899,7 +900,7 @@ function stepCard(s,st,q,pr){
   if(st.kind==='warm'){const wi=warmInfo(s,st);load=wi.v;loadLab=wi.label;reps=String(st.w.reps);kind=`Montée ${n}/${sameKind.length}`;}
   else if(st.kind==='test'){const ti=testInfo(s,st);load=ti.v;loadLab=ti.label;opts=ti.opts;reps=st.st.reps;kind={warmup:'Test · montée',heavy_single:'Test · single lourd',attempt:'Test · tentative',optional_attempt:'Test · tentative bonus'}[st.st.type]||'Test';}
   else{load=plannedLoad(s,st.i,st.k);loadLab=load!=null?loadLabel(x,load):'À saisir';reps=repsTarget(s,e,st.k);rir=rng(p.rirMin,p.rirMax);kind=`Série ${n}/${sameKind.length}`;}
-  const lp=st.kind==='work'?lastSlotPerf(s,e):null,lpe=!lp&&st.kind==='work'?lastPerf(e.exId,s.id,s.date):null;
+  const lp=st.kind==='work'?lastSlotPerf(s,e):null,lpe=null;
   const prevSets=lp?lp.sets:lpe?lpe.sets:null;
   const prevReps=st.kind==='work'&&lp&&lp.sets[st.k]?lp.sets[st.k].reps:'';
   const vL=d.load!=null?d.load:(load!=null?fmtN(load):''),vR=d.reps!=null?d.reps:(st.kind==='warm'?String(st.w.reps):st.kind==='test'&&reps==='1'?'1':prevReps);
@@ -929,7 +930,7 @@ function testOffer(s,b){if(!b||!s.tests||!s.tests.length||s.test||s.backfill)ret
 function propHtml(s,i,pr){const x=exo(s.exercises[i].exId);let bc='';
   if(pr&&pr.benchChange&&x.id===pr.benchChange.exId&&benchChangeDue(pr))bc=`<div class="gprop"><div class="b">6 semaines sans douleur à l'épaule : passer en ${pr.benchChange.sets} × ${pr.benchChange.reps_min}–${pr.benchChange.reps_max} ?</div><div class="row gap mt"><button class="btn sm" data-a="benchYes">Oui</button><button class="btn plain sm" data-a="benchNo">Non</button></div></div>`;
   const P=proposal(s,i);if(!P)return bc;
-  if(P.kind==='inc')return bc+`<div class="gprop"><div class="b">Toutes les séries validées au RIR prévu</div><div class="row gap mt">${P.incs.map(v=>`<button class="btn sm" data-a="gProp" data-v="${P.top+v}">${loadLabel(x,P.top+v)}</button>`).join('')}<button class="btn plain sm" data-a="gPropNo">Garder ${esc(loadLabel(x,P.top))}</button></div></div>`;
+  if(P.kind==='inc')return bc+`<div class="gprop"><div class="b">Haut de fourchette atteint au RIR prévu</div><div class="row gap mt">${P.incs.map(v=>`<button class="btn sm" data-a="gProp" data-v="${P.top+v}">${loadLabel(x,P.top+v)}</button>`).join('')}<button class="btn plain sm" data-a="gPropNo">Garder ${esc(loadLabel(x,P.top))}</button></div>${P.custom?`<div class="row gap mt"><input class="field" id="gNew" inputmode="decimal" placeholder="Autre (kg)" style="width:120px"><button class="btn secondary sm" data-a="gPropIn">OK</button></div>`:''}</div>`;
   if(P.kind==='free')return bc+`<div class="gprop"><div class="b">Haut de fourchette atteint au RIR prévu : nouvelle charge ?</div><div class="row gap mt"><input class="field" id="gNew" inputmode="decimal" placeholder="${fmtN(P.top)}" style="width:110px"><button class="btn sm" data-a="gPropIn">Valider</button><button class="btn plain sm" data-a="gPropNo">Garder</button></div></div>`;
   if(P.kind==='reps')return bc+`<div class="gprop"><div class="b">Objectif atteint : passer à ${P.arr.join(' / ')} ?</div><div class="row gap mt"><button class="btn sm" data-a="gPull" data-v="${P.arr.join(',')}">Valider</button><button class="btn plain sm" data-a="gPropNo">Plus tard</button></div></div>`;
   return '';}
@@ -1074,7 +1075,7 @@ function exBlock(s,e,i){
   const notes=[e.replacedFrom?`Remplace ${exo(e.replacedFrom).name}`:'',p.notes||'',x.setup?`Réglage : ${x.setup}`:''].filter(Boolean);
   if(notes.length)h+=`<div class="exnote clamp" data-a="expandNote">${I('note')}<span>${esc(notes.join(' · '))}</span></div>`;
   if(e.status==='non réalisé')return h+`<div class="hint">Motif : ${esc(e.skipReason||'non précisé')}</div><button class="addset" data-a="unskip" data-i="${i}">Annuler « non réalisé »</button></div>`;
-  const lps=lastPerfs(e.exId,s.id,s.date,2),lp=lps[0]||null,lp2=lps[1]||null;
+  const lps=lastPerfs(e.exId,s.id,s.date,2,s.templateId),lp=lps[0]||null,lp2=lps[1]||null;
   const sg=suggest(p,x,lp);
   let hint=null;
   if(p.topSet){const top=e.sets.find(t=>t.type==='travail');if(top&&top.load)hint=`Back-off conseillé : <b>${fmtN(round25(top.load*0.9))}–${fmtN(round25(top.load*0.95))} kg</b> (−5 à −10 %)`;}
@@ -1485,7 +1486,7 @@ const A={
   toggleEx:d=>{const s=cur(),i=+d.i,e=s.exercises[i];e.collapsed=!(e.collapsed??(i!==activeIdx(s)));save();render();},
   exMenu:d=>{ui.modal={kind:'exMenu',i:+d.i};renderModal();},
   cycleType:d=>{const s=cur(),k=dk(s.id,+d.i,+d.r);const dr=drafts[k]=drafts[k]||{};const cu=dr.type||'travail';dr.type=TYPE_ORDER[(TYPE_ORDER.indexOf(cu)+1)%TYPE_ORDER.length];render();toast('Série : '+SET_TYPES[dr.type]);},
-  copyPrev:d=>{const s=cur(),i=+d.i,r=+d.r,e=s.exercises[i];const lp=lastPerf(e.exId,s.id,s.date);const types=e.sets.map(t=>t.type);for(let q=e.sets.length;q<rowsCount(e);q++)types.push((drafts[dk(s.id,i,q)]||{}).type||'travail');const ps=prevFor(lp,types,r);if(!ps)return;const k=dk(s.id,i,r);const dr=drafts[k]=drafts[k]||{};dr.load=fmtN(ps.load);dr.reps=ps.reps;dr.repsL=ps.repsL??'';dr.repsR=ps.repsR??'';render();},
+  copyPrev:d=>{const s=cur(),i=+d.i,r=+d.r,e=s.exercises[i];const lp=lastPerfs(e.exId,s.id,s.date,1,s.templateId)[0]||null;const types=e.sets.map(t=>t.type);for(let q=e.sets.length;q<rowsCount(e);q++)types.push((drafts[dk(s.id,i,q)]||{}).type||'travail');const ps=prevFor(lp,types,r);if(!ps)return;const k=dk(s.id,i,r);const dr=drafts[k]=drafts[k]||{};dr.load=fmtN(ps.load);dr.reps=ps.reps;dr.repsL=ps.repsL??'';dr.repsR=ps.repsR??'';render();},
   logRow:d=>{
     const s=cur(),i=+d.i,r=+d.r,e=s.exercises[i],x=exo(e.exId),dr=drafts[dk(s.id,i,r)]||{};
     const q=f=>document.querySelector(`[data-row="${f}"][data-i="${i}"][data-r="${r}"]`);
