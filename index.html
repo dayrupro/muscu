@@ -403,7 +403,7 @@ body.kb .sess-top{position:relative;top:auto}
 'use strict';
 /* ================= Constantes & utilitaires ================= */
 const KEY='muscu.v1';
-const APP_VERSION='23 · 12 déc.';
+const APP_VERSION='24 · 18 déc.';
 const DAYS=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
 const DAYS_LONG=['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
 const SET_TYPES={travail:'Travail',echauffement:'Échauffement',backoff:'Back-off',drop:'Drop set',autre:'Autre'};
@@ -720,6 +720,7 @@ function viewHome(){
   const wd=weekData(today),done=doneTids(wd);
   let h=`<div class="eyebrow">${cap(today.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}))}</div><div class="lt">Aujourd'hui</div>`;
   const ms=s?[]:missedOf(wd,done);
+  if(weighNow())h+=weighCard();
   if(ms.length){const m=ms[0];h+=`<div class="banner"><div class="t">${esc(tpl(m.tid).name)} n'a pas été faite</div><div class="muted fs13" style="margin:2px 0 12px">Prévue ${DAYS_LONG[parseISO(m.date).getDay()].toLowerCase()}${ms.length>1?` · ${ms.length-1} autre${ms.length>2?'s':''} en retard`:''}</div><div class="row gap wrap"><button class="btn sm" data-a="shiftMissed" data-v="${m.date}" data-id="${m.tid}">Décaler la semaine</button><button class="btn secondary sm" data-a="start" data-id="${m.tid}" data-v="${m.date}">Je l'ai faite</button><button class="btn plain sm" data-a="dismissMissed" data-id="${m.tid}">Ignorer</button></div></div>`;}
   if(s){
     h+=`<div class="hero"><div class="hero-k">${s.backfill?'Saisie en cours · '+fmtDateShort(s.date):'Séance en cours'}</div><div class="hero-t">${esc(s.name)}</div><div class="hero-m">${s.backfill?'':`<span class="row" style="gap:4px">${I('timer')}<b class="elapsed">0:00</b></span>`}<span>${sessSets(s)} séries</span></div><button class="btn" data-a="tab" data-v="session">Reprendre</button></div>`;
@@ -989,6 +990,31 @@ function viewGoals(){
   <span class="lbl">Cible</span><input class="field" id="ngT" inputmode="decimal"><button class="btn full mt" data-a="addGoal">Ajouter</button></div>`;
   return h;
 }
+// ---------- Pesée du matin ----------
+const VAPID='BADjJMaZk00yaD3wPRT80sbzIbmrjrpXOy7Z6pR5vz12T-T2QmYWzt-HR2oKbNGfwZl78z8usqa8kMjuNSqAWaw';
+const WD_ORDER=[1,2,3,4,5,6,0],WD_L=['D','L','M','M','J','V','S'];
+function weighDays(){return state.settings.weighDays??[1,3,5];}
+function weightPts(days){const c=days?localISO(addDays(new Date(),-days)):'';return state.body.filter(b=>b.weight!=null&&b.date>=c).sort((a,b)=>a.date.localeCompare(b.date)).map(b=>({date:b.date,y:b.weight}));}
+function weighNow(){const d=new Date();return d.getHours()<13&&weighDays().includes(d.getDay())&&!state.body.some(b=>b.date===localISO()&&b.weight!=null);}
+function wTrend(){const r=weightPts(28);if(r.length<3)return null;const t=r.map(p=>parseISO(p.date).getTime()/864e5);if(t[t.length-1]-t[0]<10)return null;
+  const n=r.length,mt=t.reduce((a,b)=>a+b)/n,my=r.reduce((a,p)=>a+p.y,0)/n;let num=0,den=0;r.forEach((p,k)=>{num+=(t[k]-mt)*(p.y-my);den+=(t[k]-mt)**2;});return den?num/den*7:null;}
+function wAvg7(){const r=weightPts(7);return r.length?Math.round(r.reduce((a,p)=>a+p.y,0)/r.length*10)/10:null;}
+function wVerdict(sl){const g=state.settings.weighGoal||'maintien';const up=sl>0.1,down=sl<-0.1;
+  if(g==='prise')return up?['ok','En prise']:down?['warn','En baisse']:['warn','Stable'];
+  if(g==='perte')return down?['ok','En perte']:up?['warn','En hausse']:['warn','Stable'];
+  return Math.abs(sl)<=0.2?['ok','Stable']:sl>0?['warn','En hausse']:['warn','En baisse'];}
+function weighCard(){const lw=weightPts(0).pop();return `<div class="card"><div class="row gap" style="align-items:center"><div class="ico" style="background:#30b0c7;width:34px;height:34px;border-radius:10px;display:grid;place-items:center">${I('scale')}</div><div class="grow b" style="font-size:17px">Pesée du matin</div></div><div class="row gap mt"><input class="field" id="qW" inputmode="decimal" placeholder="${lw?fmtN(lw.y):'kg'}"><button class="btn" style="height:46px" data-a="quickW">OK</button></div></div>`;}
+function weightBlock(){const pts=weightPts(90);if(!pts.length)return '';const sl=wTrend(),a7=wAvg7();const v=sl!=null?wVerdict(sl):null;
+  return chartCard('Poids',pts,'kg',{badge:v?`<span class="pill ${v[0]}">${v[1]}</span>`:''})+`<div class="tiles"><div class="tile"><div class="k">Moy. 7 j</div><div class="v">${a7!=null?`${fmtN(a7)}<small>kg</small>`:'—'}</div></div><div class="tile"><div class="k">Par semaine</div><div class="v">${sl!=null?`${sl>0?'+':''}${fmtN(Math.round(sl*100)/100)}<small>kg</small>`:'—'}</div></div></div>`;}
+function pushStatus(){const ok='PushManager' in window&&'serviceWorker' in navigator;
+  if(!ok)return `<div class="muted fs13">Notifications : ouvre l'app depuis l'écran d'accueil</div>`;
+  const p=state.settings.push;if(!p)return `<button class="btn full" data-a="pushOn">Activer les notifications</button>`;
+  const stale=state.settings.pushSent!==JSON.stringify(weighDays());
+  return `<button class="btn ${stale?'':'secondary'} full" data-a="pushCopy">Copier le code${stale?' (à envoyer)':''}</button>`;}
+function weighSettings(){const d=weighDays(),g=state.settings.weighGoal||'maintien';
+  return `<div class="section-h">Pesée</div><div class="card"><span class="lbl" style="margin-top:0">Jours</span><div class="chips eq">${WD_ORDER.map(k=>`<button class="chip ${d.includes(k)?'on':''}" data-a="wDay" data-v="${k}">${WD_L[k]}</button>`).join('')}</div>
+  <span class="lbl">Objectif</span><div class="seg" style="margin-bottom:14px">${[['perte','Perte'],['maintien','Maintien'],['prise','Prise']].map(([k,l])=>`<button class="${g===k?'on':''}" data-a="wGoal" data-v="${k}">${l}</button>`).join('')}</div>${pushStatus()}</div>`;}
+function b64u(s){const p='='.repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0));}
 function viewBody(){
   const tdy=localISO();const e=state.body.find(b=>b.date===tdy)||{};
   const bw=latestBW();const gkg=state.settings.proteinGkg;const pt=bw?Math.round(bw*gkg):null;
@@ -996,6 +1022,7 @@ function viewBody(){
   const hit=pt?last7.filter(b=>b.protein>=pt).length:0;
   let h=`<div class="lt">Poids & nutrition</div>
   <div class="tiles"><div class="tile"><div class="k">${I('scale')}Poids</div><div class="v">${bw!=null?`${fmtN(bw)}<small>kg</small>`:'—'}</div></div><div class="tile"><div class="k">${I('target')}Protéines/j</div><div class="v">${pt?`${pt}<small>g</small>`:'—'}</div></div></div>
+  ${weightBlock()}
   <div class="section-h">Saisie</div><div class="card"><div class="grid3"><div><span class="mini">Poids (kg)</span><input class="field" id="bW" inputmode="decimal" value="${e.weight!=null?fmtN(e.weight):''}"></div><div><span class="mini">Protéines (g)</span><input class="field" id="bP" inputmode="numeric" value="${e.protein??''}"></div><div><span class="mini">Kcal (facult.)</span><input class="field" id="bC" inputmode="numeric" value="${e.calories??''}"></div></div>
   <span class="lbl">Date</span><input class="field" type="date" id="bDate" value="${tdy}"><button class="btn full mt" data-a="saveBody">Enregistrer</button></div>
   <div class="section-h">Tendances</div><div class="card">
@@ -1007,7 +1034,7 @@ function viewBody(){
   h+=`</div>`;
   const list=[...state.body].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,30);
   if(list.length)h+=`<div class="section-h">Entrées</div><div class="card"><table><tr><th>Date</th><th class="n">Poids</th><th class="n">Prot.</th><th class="n">Kcal</th><th></th></tr>${list.map(b=>`<tr><td>${fmtDateShort(b.date)}</td><td class="n">${b.weight!=null?fmtN(b.weight):'—'}</td><td class="n">${b.protein??'—'}</td><td class="n">${b.calories??'—'}</td><td class="n"><button class="btn plain sm" style="padding:0 4px;height:28px" data-a="delBody" data-v="${b.date}">${I('x')}</button></td></tr>`).join('')}</table></div>`;
-  return h;
+  return h+weighSettings();
 }
 // Estimation de durée : échauffement 5 min + séries (≈3,5 s/rep, ×2 si unilatéral) + repos entre séries + 1 min 30 de changement d'exercice
 function tplDuration(t){if(!t.exercises.length)return 0;let sec=300,first=true;
@@ -1234,6 +1261,15 @@ const A={
     if(w==null&&p==null&&c==null)return toast('Rien à enregistrer');
     let e=state.body.find(b=>b.date===date);if(!e){e={date,weight:null,protein:null,calories:null};state.body.push(e);}
     if(w!=null)e.weight=w;if(p!=null)e.protein=p;if(c!=null)e.calories=c;save();render();toast('Enregistré');},
+  quickW:()=>{const w=parseNum($('#qW').value);if(w==null||w<25||w>300)return toast('Poids invalide');const date=localISO();
+    let e=state.body.find(b=>b.date===date);if(!e){e={date,weight:null,protein:null,calories:null};state.body.push(e);}e.weight=w;save();$('#qW').blur();document.body.classList.remove('kb');render();toast(`${fmtN(w)} kg`);},
+  wDay:d=>{const k=+d.v;let a=[...weighDays()];a=a.includes(k)?a.filter(x=>x!==k):[...a,k];state.settings.weighDays=a.sort();save();render();},
+  wGoal:d=>{state.settings.weighGoal=d.v;save();render();},
+  pushOn:async()=>{try{const perm=await Notification.requestPermission();if(perm!=='granted')return toast('Notifications refusées');
+    const r=await navigator.serviceWorker.ready;let sub=await r.pushManager.getSubscription();if(!sub)sub=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID)});
+    state.settings.push=sub.toJSON();save();render();toast('Notifications activées');}catch(e){toast('Impossible : '+e.message);}},
+  pushCopy:async()=>{const code=btoa(JSON.stringify({s:state.settings.push,d:weighDays()}));
+    try{await navigator.clipboard.writeText(code);}catch(e){prompt('Code',code);}state.settings.pushSent=JSON.stringify(weighDays());save();render();toast('Code copié');},
   delBody:d=>{if(!confirm('Supprimer cette entrée ?'))return;state.body=state.body.filter(b=>b.date!==d.v);save();render();},
   addGoal:()=>{const t=parseNum($('#ngT').value);if(t==null)return toast('Indique une cible');const exId=$('#ngEx').value;state.goals.push({id:uid(),label:exo(exId).name,exId,metric:$('#ngM').value,target:t,declared:'',declaredValue:null,deadline:''});save();render();},
   delGoal:d=>{if(!confirm('Supprimer cet objectif ?'))return;state.goals=state.goals.filter(g=>g.id!==d.id);save();render();},
@@ -1349,6 +1385,7 @@ document.addEventListener('pointerup',endDrag);document.addEventListener('pointe
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick();});
 
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
+  navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='pesee'){ui.tab='home';ui.plus=null;ui.modal=null;render();}});
   const hadCtrl=!!navigator.serviceWorker.controller;let reloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!hadCtrl||reloaded)return;reloaded=true;location.reload();});
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{});});}).catch(()=>{});

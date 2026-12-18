@@ -1,0 +1,16 @@
+name: Pesée du matin
+on:
+  schedule:
+    - cron: '30 5 * * *'
+  workflow_dispatch:
+jobs:
+  notif:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm i web-push@3 --no-save --silent
+      - run: node .github/pesee.js
+        env:
+          VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
+          PUSH_CONFIG: ${{ secrets.PUSH_CONFIG }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' }}
