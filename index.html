@@ -1022,7 +1022,7 @@ function viewHome(){
   let days='',doneW=0;
   for(let i=0;i<7;i++){const d=addDays(wv.ws,i),iso=localISO(d);const ent=wv.plan.find(p=>p.date===iso);
     const actual=state.sessions.some(x=>x.date===iso&&hasWork(x));if(actual)doneW++;
-    const cls=actual?'done':(ent&&!dv.has(ent.tid)?(iso<tdy?'miss':'plan'):'');
+    const cls=actual?'done':(ent&&!dv.has(ent.tid)?(iso<tdy?(iso<(activeProg().activatedAt||'')?'':'miss'):'plan'):'');
     days+=`<div class="dayb" data-a="dayMenu" data-v="${iso}"><div class="wd">${DAYS[d.getDay()].charAt(0)}</div><div class="dot ${cls} ${iso===tdy?'today':''}">${actual?I('check'):d.getDate()}</div><div class="wl">${ent?esc(tshort(tpl(ent.tid))):''}</div></div>`;}
   const wsets=sessionsInRange(wv.ws,addDays(wv.ws,7));
   const vol=wsets.reduce((a,x)=>a+sessTonnage(x),0),nset=wsets.reduce((a,x)=>a+sessSets(x),0);
